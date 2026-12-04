@@ -326,11 +326,15 @@ namespace VoltDock.UI
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            Brush dotFill = (active && _theme == UiTheme.Telemetry)
+                ? Brushes.White
+                : (active && _theme == UiTheme.Obsidian ? pal.PrimaryButtonText : new SolidColorBrush(dotColor));
+
             content.Children.Add(new Ellipse
             {
                 Width = 6,
                 Height = 6,
-                Fill = new SolidColorBrush(active && _theme == UiTheme.Telemetry ? Colors.White : dotColor),
+                Fill = dotFill,
                 Margin = new Thickness(0, 0, 4, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });

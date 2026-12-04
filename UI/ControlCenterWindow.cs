@@ -15,7 +15,7 @@ namespace VoltDock.UI
     {
         public const double ShadowGutter = 14.0;
         private const double CardWidth = 812.0;
-        private const double CardHeight = 532.0;
+        private const double CardHeight = 598.0;
 
         private enum NavTab
         {

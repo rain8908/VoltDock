@@ -1,20 +1,38 @@
 # VoltDock — 外设电量坞 v2.0
 
-轻量级 Windows 任务栏无线外设电量监测工具（.NET 8 + WPF 硬件加速界面，零外部依赖，单文件便携运行）。
+[![Release](https://img.shields.io/github/v/release/rain8908/VoltDock?color=10b981&label=Release)](https://github.com/rain8908/VoltDock/releases/latest)
+[![Build](https://github.com/rain8908/VoltDock/actions/workflows/release.yml/badge.svg)](https://github.com/rain8908/VoltDock/actions/workflows/release.yml)
+[![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0284c7)](https://github.com/rain8908/VoltDock/releases/latest)
+[![License](https://img.shields.io/badge/License-MIT-slate)](LICENSE)
+
+轻量级 Windows 任务栏无线外设电量监测工具（`.NET 8` + `WPF` 硬件加速界面，零外部 NuGet 依赖，单文件便携运行）。
 
 > 灵感来源于 [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）。
+
+![VoltDock 三套桌面皮肤与任务栏浮条预览](docs/screenshots/hero-themes.png)
+
+## 界面预览
+
+### Obsidian Fluent（暗夜玻璃）— 设备总览与右键菜单
+![Obsidian Fluent 控制中心与右键菜单](docs/screenshots/control-center-obsidian.png)
+
+### Machined Telemetry（工业仪表）— 实时换肤与设置中心
+![Machined Telemetry 工业仪表皮肤与设置中心](docs/screenshots/control-center-telemetry-settings.png)
+
+### Studio Glass（极简白瓷）— 设备总览与右键菜单
+![Studio Glass 极简白瓷皮肤与右键菜单](docs/screenshots/control-center-studio.png)
 
 ## 核心特性
 
 ### 1. 全新 WPF 三套桌面皮肤（实时一键切换）
-内置 3 套风格迥异的桌面 UI，支持在 **控制中心 → 外观与设置** 或 **右键托盘菜单 → 切换界面皮肤** 实时切换并同步更新任务栏浮条、快捷弹窗与系统托盘图标：
+内置 3 套风格迥异的桌面 UI，支持在 **控制中心 → 外观与设置** 或 **右键托盘/浮条悬浮菜单** 实时一键切换，并同步更新任务栏浮条、快捷弹窗、右键菜单与系统托盘图标：
 - **Obsidian Fluent（暗夜玻璃）**：深空磨砂质感 + 环形电量微表盘，贴合 Windows 11 深色任务栏。
 - **Machined Telemetry（工业仪表）**：阳极氧化石墨灰 + 14/16 格发光 LED 电池柱 + 等宽遥测数字 + 信号橙低电预警。
 - **Studio Glass（极简白瓷）**：清透白瓷质感 + 2×2 环形电池小组件，视觉清爽克制。
 
 ### 2. 任务栏无感融合与交互
-- **任务栏同排嵌入**：基于 Win32 + UIAutomation 自动寻找右下角托盘左侧空闲槽位，不抢占游戏/应用焦点（`WS_EX_NOACTIVATE`），全屏自动隐藏。
-- **单击 / 双击分工**：单击任务栏浮条或托盘图标弹出紧凑快捷弹窗；双击直接打开完整控制中心（设备置顶管理、16 套协议目录、外观与轮询设置）。
+- **任务栏同排嵌入**：基于 Win32 + UIAutomation 自动寻找右下角托盘左侧空闲槽位，Per-Monitor 高 DPI 像素级对齐，不抢占游戏/应用焦点（`WS_EX_NOACTIVATE`），全屏自动隐藏。
+- **单击 / 双击 / 右键分工**：单击任务栏浮条或托盘图标弹出紧凑快捷弹窗；双击直接打开完整控制中心（设备置顶管理、16 套协议目录、外观与轮询设置）；右键弹出与当前皮肤联动的圆角 WPF 悬浮菜单。
 - **零侵入热插拔**：监听 `WM_DEVICECHANGE` 与系统休眠唤醒，外设插拔或唤醒后自动刷新，低电量时弹出一次托盘提醒。
 
 ### 3. 内置 16 套无线外设协议引擎
@@ -35,7 +53,9 @@
 15. **标准 HID 电池规范**（`0x06:0x20` / `0x85:0x66`）
 16. **本机笔记本电池**（可选开关）
 
-## 命令行参数
+## 下载与命令行参数
+
+前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 下载便携单文件 `VoltDock.exe` 直接运行（需系统已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)）。
 
 - `VoltDock.exe`：正常后台运行并驻留任务栏/托盘。
 - `VoltDock.exe --demo`：演示模式（使用虚拟多设备数据，不改写用户注册表），方便预览三套皮肤。
@@ -43,7 +63,7 @@
 - `VoltDock.exe --diagnose`：扫描并导出本机外设与协议诊断报告。
 - `VoltDock.exe --self-test`：运行内置协议解析、任务栏停靠、皮肤与托盘图标自检。
 
-## 构建与发布
+## 本地构建与发布
 
 ```powershell
 dotnet build -c Release --nologo
@@ -53,10 +73,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 ## 灵感来源与致谢
 
 - 本项目的核心创意、任务栏托盘左侧同排嵌入形态以及单击弹窗 / 双击控制中心的轻量化交互思路，灵感来源于 **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）。
-- **VoltDock** 在此灵感基础上采用 `.NET 8 + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 16 套模块化协议引擎（涵盖 ATK / VXE / VGN / CompX 键鼠、MCHOSE、Logitech、Razer、SteelSeries、ASUS ROG、Corsair、Rapoo、HyperX、Sony INZONE & DualSense/DS4、CHERRY、Xbox、Windows 蓝牙与标准 HID 电池等）。
+- **VoltDock** 在此灵感基础上采用 `.NET 8 + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 16 套模块化协议引擎。
 - 感谢原作者 [thehiddenonelty](https://github.com/thehiddenonelty) 以及开源硬件社区对各品牌只读 HID 电量报告格式的公开探索与分享。
 
 ## 开源协议
 
 本项目基于 [MIT License](LICENSE) 开源。
-
