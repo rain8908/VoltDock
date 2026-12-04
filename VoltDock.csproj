@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>VoltDock</AssemblyName>
+    <RootNamespace>VoltDock</RootNamespace>
+    <Version>2.0.0</Version>
+    <Product>VoltDock - 外设电量坞</Product>
+    <Description>Lightweight Windows taskbar peripheral battery monitor with broad wireless protocol support.</Description>
+    <ApplicationIcon>Assets\VoltDock.ico</ApplicationIcon>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <Optimize>true</Optimize>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+
+</Project>
