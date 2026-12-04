@@ -18,29 +18,42 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8 SDK
+      - name: Setup .NET 10 SDK (LTS)
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '8.0.x'
+          dotnet-version: '10.0.x'
 
       - name: Build Release
         run: dotnet build -c Release --nologo
 
-      - name: Publish single-file win-x64 EXE
-        run: dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist --nologo
+      - name: Publish portable win-x64 EXE (framework-dependent)
+        run: |
+          dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
+          Copy-Item dist/portable/VoltDock.exe dist/VoltDock-win-x64-portable.exe
 
-      - name: Run built-in self-test
-        run: .\dist\VoltDock.exe --self-test
+      - name: Publish standalone win-x64 EXE (self-contained)
+        run: |
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
+          Copy-Item dist/standalone/VoltDock.exe dist/VoltDock-win-x64-standalone.exe
 
-      - name: Upload portable artifact
+      - name: Run built-in self-test on both binaries
+        run: |
+          .\dist\VoltDock-win-x64-portable.exe --self-test
+          .\dist\VoltDock-win-x64-standalone.exe --self-test
+
+      - name: Upload portable & standalone artifacts
         uses: actions/upload-artifact@v4
         with:
           name: VoltDock-win-x64
-          path: dist/VoltDock.exe
+          path: |
+            dist/VoltDock-win-x64-portable.exe
+            dist/VoltDock-win-x64-standalone.exe
 
       - name: Publish GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/VoltDock.exe
+          files: |
+            dist/VoltDock-win-x64-portable.exe
+            dist/VoltDock-win-x64-standalone.exe
           generate_release_notes: true

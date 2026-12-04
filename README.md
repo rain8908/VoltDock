@@ -1,11 +1,12 @@
-# VoltDock — 外设电量坞 v2.0
+# VoltDock — 外设电量坞 v2.1
 
 [![Release](https://img.shields.io/github/v/release/rain8908/VoltDock?color=10b981&label=Release)](https://github.com/rain8908/VoltDock/releases/latest)
 [![Build](https://github.com/rain8908/VoltDock/actions/workflows/release.yml/badge.svg)](https://github.com/rain8908/VoltDock/actions/workflows/release.yml)
+[![Runtime](https://img.shields.io/badge/.NET-10%20LTS%20%28RollForward%2011%2B%29-512BD4)](https://dotnet.microsoft.com/download/dotnet/10.0)
 [![Platform](https://img.shields.io/badge/Windows-10%20%2F%2011%20x64-0284c7)](https://github.com/rain8908/VoltDock/releases/latest)
 [![License](https://img.shields.io/badge/License-MIT-slate)](LICENSE)
 
-轻量级 Windows 任务栏无线外设电量监测工具（`.NET 8` + `WPF` 硬件加速界面，零外部 NuGet 依赖，单文件便携运行）。
+轻量级 Windows 任务栏无线外设电量监测工具（`.NET 10 LTS` + `WPF` 硬件加速界面，零外部 NuGet 依赖，单文件便携运行，已开启 `Major RollForward` 兼容 .NET 10 / 11+）。
 
 > 灵感来源于 [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）。
 
@@ -55,8 +56,11 @@
 
 ## 下载与命令行参数
 
-前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 下载便携单文件 `VoltDock.exe` 直接运行（需系统已安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)）。
+前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载对应单文件版本：
+- **`VoltDock-win-x64-portable.exe`**（轻量便携版，约 600 KB）：需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-win-x64-standalone.exe`**（免装运行时独立版，内置完整 .NET 10 运行时）：下载后在任意 Windows 10/11 电脑双击即用。
 
+常用命令行参数：
 - `VoltDock.exe`：正常后台运行并驻留任务栏/托盘。
 - `VoltDock.exe --demo`：演示模式（使用虚拟多设备数据，不改写用户注册表），方便预览三套皮肤。
 - `VoltDock.exe --demo --theme telemetry`：以指定皮肤启动演示模式（可选 `obsidian` / `telemetry` / `studio`）。
@@ -66,14 +70,20 @@
 ## 本地构建与发布
 
 ```powershell
+# 编译 Release（需 .NET 10 SDK）
 dotnet build -c Release --nologo
-dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist --nologo
+
+# 打包轻量便携单文件版
+dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
+
+# 打包免装运行时独立单文件版
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 ```
 
 ## 灵感来源与致谢
 
 - 本项目的核心创意、任务栏托盘左侧同排嵌入形态以及单击弹窗 / 双击控制中心的轻量化交互思路，灵感来源于 **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）。
-- **VoltDock** 在此灵感基础上采用 `.NET 8 + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 16 套模块化协议引擎。
+- **VoltDock** 在此灵感基础上采用 `.NET 10 LTS + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 16 套模块化协议引擎。
 - 感谢原作者 [thehiddenonelty](https://github.com/thehiddenonelty) 以及开源硬件社区对各品牌只读 HID 电量报告格式的公开探索与分享。
 
 ## 开源协议

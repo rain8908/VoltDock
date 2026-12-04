@@ -293,7 +293,7 @@ namespace VoltDock.UI
 
             brandStack.Children.Add(new TextBlock
             {
-                Text = _demoMode ? "外设电量坞 v2.0 · 演示" : "外设电量坞 v2.0",
+                Text = _demoMode ? "外设电量坞 v2.1 · 演示" : "外设电量坞 v2.1",
                 FontFamily = pal.UiFont,
                 FontSize = 11,
                 Foreground = pal.TextMuted,
