@@ -2,6 +2,8 @@
 
 轻量级 Windows 任务栏无线外设电量监测工具（.NET 8 + WPF 硬件加速界面，零外部依赖，单文件便携运行）。
 
+> 灵感来源于 [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）。
+
 ## 核心特性
 
 ### 1. 全新 WPF 三套桌面皮肤（实时一键切换）
@@ -50,9 +52,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 ## 灵感来源与致谢
 
-- 本项目的核心创意、任务栏托盘左侧同排嵌入形态以及单击弹窗 / 双击控制中心的轻量化交互思路，灵感来源于 **`BatteryBar Device Edition`**。
+- 本项目的核心创意、任务栏托盘左侧同排嵌入形态以及单击弹窗 / 双击控制中心的轻量化交互思路，灵感来源于 **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）。
 - **VoltDock** 在此灵感基础上采用 `.NET 8 + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 16 套模块化协议引擎（涵盖 ATK / VXE / VGN / CompX 键鼠、MCHOSE、Logitech、Razer、SteelSeries、ASUS ROG、Corsair、Rapoo、HyperX、Sony INZONE & DualSense/DS4、CHERRY、Xbox、Windows 蓝牙与标准 HID 电池等）。
-- 感谢开源硬件社区与各位外设协议研究者对各品牌只读 HID 电量报告格式的公开分享。
+- 感谢原作者 [thehiddenonelty](https://github.com/thehiddenonelty) 以及开源硬件社区对各品牌只读 HID 电量报告格式的公开探索与分享。
 
 ## 开源协议
 
