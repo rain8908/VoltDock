@@ -13,13 +13,23 @@ namespace VoltDock.Native
         public Rectangle TrayBounds { get; }
         public System.Drawing.Point? DockPosition { get; }
         public DateTime CapturedUtc { get; }
+        public bool IsSecondaryTaskbar { get; }
+        public int AppliedOffsetPx { get; }
 
-        public TaskbarBandSnapshot(IntPtr handle, Rectangle bandBounds, Rectangle trayBounds, System.Drawing.Point? dockPosition)
+        public TaskbarBandSnapshot(
+            IntPtr handle,
+            Rectangle bandBounds,
+            Rectangle trayBounds,
+            System.Drawing.Point? dockPosition,
+            bool isSecondaryTaskbar = false,
+            int appliedOffsetPx = 0)
         {
             TaskbarHandle = handle;
             BandBounds = bandBounds;
             TrayBounds = trayBounds;
             DockPosition = dockPosition;
+            IsSecondaryTaskbar = isSecondaryTaskbar;
+            AppliedOffsetPx = appliedOffsetPx;
             CapturedUtc = DateTime.UtcNow;
         }
 
@@ -28,7 +38,8 @@ namespace VoltDock.Native
             return other != null
                 && TaskbarHandle == other.TaskbarHandle
                 && BandBounds == other.BandBounds
-                && TrayBounds == other.TrayBounds;
+                && TrayBounds == other.TrayBounds
+                && IsSecondaryTaskbar == other.IsSecondaryTaskbar;
         }
     }
 
@@ -37,9 +48,11 @@ namespace VoltDock.Native
         private static readonly HashSet<string> ContainerClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "Shell_TrayWnd",
+            "Shell_SecondaryTrayWnd",
             "ReBarWindow32",
             "MSTaskSwWClass",
             "MSTaskListWClass",
+            "WorkerW",
             "Windows.UI.Composition.DesktopWindowContentBridge",
             "DesktopWindowXamlSource",
             "Windows.UI.Input.InputSite.WindowClass",
@@ -48,11 +61,44 @@ namespace VoltDock.Native
             "TaskbarFrame"
         };
 
+        public static IntPtr FindTaskbarForScreen(Rectangle screenBounds, out bool isSecondary)
+        {
+            IntPtr primaryHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
+            if (primaryHwnd != IntPtr.Zero
+                && WindowNative.IsWindowVisible(primaryHwnd)
+                && WindowNative.GetWindowRect(primaryHwnd, out WindowNative.NativeRect primaryRaw))
+            {
+                Rectangle inter = Rectangle.Intersect(primaryRaw.ToRectangle(), screenBounds);
+                if (inter.Width >= screenBounds.Width / 2 && inter.Height > 0)
+                {
+                    isSecondary = false;
+                    return primaryHwnd;
+                }
+            }
+
+            foreach (IntPtr secHwnd in WindowNative.EnumTopLevelWindowsByClass("Shell_SecondaryTrayWnd"))
+            {
+                if (!WindowNative.IsWindowVisible(secHwnd)
+                    || !WindowNative.GetWindowRect(secHwnd, out WindowNative.NativeRect secRaw))
+                {
+                    continue;
+                }
+                Rectangle inter = Rectangle.Intersect(secRaw.ToRectangle(), screenBounds);
+                if (inter.Width >= screenBounds.Width / 2 && inter.Height > 0)
+                {
+                    isSecondary = true;
+                    return secHwnd;
+                }
+            }
+
+            isSecondary = false;
+            return IntPtr.Zero;
+        }
+
         public static TaskbarBandSnapshot? CaptureBand(Rectangle screenBounds, System.Drawing.Size widgetSize)
         {
-            IntPtr taskbarHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
+            IntPtr taskbarHwnd = FindTaskbarForScreen(screenBounds, out bool isSecondary);
             if (taskbarHwnd == IntPtr.Zero
-                || !WindowNative.IsWindowVisible(taskbarHwnd)
                 || !WindowNative.GetWindowRect(taskbarHwnd, out WindowNative.NativeRect rawBar))
             {
                 return null;
@@ -64,16 +110,34 @@ namespace VoltDock.Native
                 return null;
             }
 
-            IntPtr trayHwnd = WindowNative.FindWindowEx(taskbarHwnd, IntPtr.Zero, "TrayNotifyWnd", null);
             Rectangle tray = Rectangle.Empty;
-            if (trayHwnd != IntPtr.Zero
-                && WindowNative.IsWindowVisible(trayHwnd)
-                && WindowNative.GetWindowRect(trayHwnd, out WindowNative.NativeRect rawTray))
+            if (!isSecondary)
             {
-                Rectangle candidate = Rectangle.Intersect(band, rawTray.ToRectangle());
-                if (IsValidTrayArea(band, candidate))
+                IntPtr trayHwnd = WindowNative.FindWindowEx(taskbarHwnd, IntPtr.Zero, "TrayNotifyWnd", null);
+                if (trayHwnd != IntPtr.Zero
+                    && WindowNative.IsWindowVisible(trayHwnd)
+                    && WindowNative.GetWindowRect(trayHwnd, out WindowNative.NativeRect rawTray))
                 {
-                    tray = candidate;
+                    Rectangle candidate = Rectangle.Intersect(band, rawTray.ToRectangle());
+                    if (IsValidTrayArea(band, candidate))
+                    {
+                        tray = candidate;
+                    }
+                }
+            }
+            else
+            {
+                // Secondary Win10/Win11 taskbars may have ClockButton or no TrayNotifyWnd at all.
+                IntPtr secClock = WindowNative.FindWindowEx(taskbarHwnd, IntPtr.Zero, "ClockButton", null);
+                if (secClock != IntPtr.Zero
+                    && WindowNative.IsWindowVisible(secClock)
+                    && WindowNative.GetWindowRect(secClock, out WindowNative.NativeRect rawClock))
+                {
+                    Rectangle candidate = Rectangle.Intersect(band, rawClock.ToRectangle());
+                    if (IsValidTrayArea(band, candidate))
+                    {
+                        tray = candidate;
+                    }
                 }
             }
 
@@ -88,10 +152,14 @@ namespace VoltDock.Native
                 tray = ExpandTrayWithRightWidgets(band, tray, rightChildRects, snapGapPx);
             }
 
-            return new TaskbarBandSnapshot(taskbarHwnd, band, tray, null);
+            return new TaskbarBandSnapshot(taskbarHwnd, band, tray, null, isSecondary);
         }
 
-        public static TaskbarBandSnapshot InspectFreeSlot(TaskbarBandSnapshot band, System.Drawing.Size widgetSize, int marginPx)
+        public static TaskbarBandSnapshot InspectFreeSlot(
+            TaskbarBandSnapshot band,
+            System.Drawing.Size widgetSize,
+            int marginPx,
+            int horizontalOffsetPx = 0)
         {
             try
             {
@@ -166,7 +234,8 @@ namespace VoltDock.Native
                         string className = elem.Cached.ClassName ?? string.Empty;
                         string autoId = elem.Cached.AutomationId ?? string.Empty;
                         if (className.StartsWith("SystemTray.SystemTrayFrame", StringComparison.Ordinal)
-                            || string.Equals(autoId, "SystemTrayFrame", StringComparison.Ordinal))
+                            || string.Equals(autoId, "SystemTrayFrame", StringComparison.Ordinal)
+                            || (band.IsSecondaryTaskbar && autoId.Contains("Clock", StringComparison.OrdinalIgnoreCase)))
                         {
                             Rectangle trayClipped = Rectangle.Intersect(band.BandBounds, rect);
                             if (IsValidTrayArea(band.BandBounds, trayClipped) && (tray.IsEmpty || trayClipped.Left < tray.Left))
@@ -190,6 +259,13 @@ namespace VoltDock.Native
                     }
                 }
 
+                // On secondary taskbars without a clock/tray frame (common on Windows 10),
+                // synthesize a 2px right-edge anchor so VoltDock sits neatly on the right side.
+                if (tray.IsEmpty && band.IsSecondaryTaskbar)
+                {
+                    tray = new Rectangle(band.BandBounds.Right - 2, band.BandBounds.Top, 2, band.BandBounds.Height);
+                }
+
                 if (!tray.IsEmpty && rightWidgets.Count > 0)
                 {
                     double dpi = WindowNative.GetDpiScale(band.TaskbarHandle);
@@ -197,12 +273,19 @@ namespace VoltDock.Native
                     tray = ExpandTrayWithRightWidgets(band.BandBounds, tray, rightWidgets, snapGapPx);
                 }
 
-                System.Drawing.Point? slot = ComputeDockPosition(band.BandBounds, tray, occupied, widgetSize, marginPx);
-                return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, slot);
+                System.Drawing.Point? slot = ComputeDockPosition(
+                    band.BandBounds,
+                    tray,
+                    occupied,
+                    widgetSize,
+                    marginPx,
+                    horizontalOffsetPx,
+                    allowEmptyOccupied: band.IsSecondaryTaskbar);
+                return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, slot, band.IsSecondaryTaskbar, horizontalOffsetPx);
             }
             catch
             {
-                return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, null);
+                return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, null, band.IsSecondaryTaskbar, horizontalOffsetPx);
             }
         }
 
@@ -229,7 +312,6 @@ namespace VoltDock.Native
                 return false;
             }
 
-            // Skip individual task switcher internal child windows; UIA reads each app button accurately.
             if (child.ParentClassName.Equals("MSTaskSwWClass", StringComparison.OrdinalIgnoreCase)
                 || child.ParentClassName.Equals("MSTaskListWClass", StringComparison.OrdinalIgnoreCase))
             {
@@ -242,7 +324,6 @@ namespace VoltDock.Native
                 return false;
             }
 
-            // Ignore full-width or oversized background host wrappers.
             if (clipped.Width >= (int)(band.Width * 0.45))
             {
                 return false;
@@ -255,10 +336,13 @@ namespace VoltDock.Native
                 || child.ClassName.Equals("TrayInputIndicatorWClass", StringComparison.OrdinalIgnoreCase)
                 || child.ClassName.Equals("CiceroUIWndFrame", StringComparison.OrdinalIgnoreCase)
                 || child.ClassName.Equals("TrayButton", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("ClockButton", StringComparison.OrdinalIgnoreCase)
                 || child.ParentClassName.Equals("TrayNotifyWnd", StringComparison.OrdinalIgnoreCase)
                 || child.ParentClassName.Equals("ReBarWindow32", StringComparison.OrdinalIgnoreCase);
 
-            isRightWidget = inRightHalf && (isKnownRightClass || child.ParentClassName.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase));
+            isRightWidget = inRightHalf && (isKnownRightClass
+                || child.ParentClassName.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase)
+                || child.ParentClassName.Equals("Shell_SecondaryTrayWnd", StringComparison.OrdinalIgnoreCase));
             return true;
         }
 
@@ -275,11 +359,6 @@ namespace VoltDock.Native
                 || className.Contains("InputIndicator", StringComparison.OrdinalIgnoreCase);
         }
 
-        /// <summary>
-        /// Expands the right-side tray boundary leftward to absorb adjacent Windows 10 right-side
-        /// widgets/DeskBands (e.g. News and Interests, People, Language Bar, TrafficMonitor, toolbars)
-        /// without swallowing centered taskbar app buttons.
-        /// </summary>
         public static Rectangle ExpandTrayWithRightWidgets(
             Rectangle band,
             Rectangle initialTray,
@@ -349,7 +428,9 @@ namespace VoltDock.Native
             Rectangle tray,
             IList<Rectangle> occupied,
             System.Drawing.Size widgetSize,
-            int marginPx)
+            int marginPx,
+            int horizontalOffsetPx = 0,
+            bool allowEmptyOccupied = false)
         {
             if (!IsValidTrayArea(band, tray) || widgetSize.Height > band.Height)
             {
@@ -359,7 +440,7 @@ namespace VoltDock.Native
             int trayLeft = tray.Left;
             int rightMostOccupied = band.Left;
             int y = band.Top + (band.Height - widgetSize.Height) / 2;
-            var corridor = new Rectangle(band.Left, y, trayLeft - band.Left, widgetSize.Height);
+            var corridor = new Rectangle(band.Left, y, Math.Max(0, trayLeft - band.Left), widgetSize.Height);
 
             bool sawAnyOccupied = false;
             foreach (Rectangle item in occupied)
@@ -372,10 +453,21 @@ namespace VoltDock.Native
             }
 
             int candidateX = trayLeft - marginPx - widgetSize.Width;
-            if (!sawAnyOccupied || candidateX < rightMostOccupied + marginPx)
+            if ((!sawAnyOccupied && !allowEmptyOccupied) || candidateX < rightMostOccupied + marginPx)
             {
                 return null;
             }
+
+            if (horizontalOffsetPx != 0)
+            {
+                int minSafeX = Math.Max(band.Left + 8, rightMostOccupied + Math.Max(2, marginPx / 2));
+                int maxSafeX = band.Right - widgetSize.Width - 4;
+                if (minSafeX <= maxSafeX)
+                {
+                    candidateX = Math.Clamp(candidateX + horizontalOffsetPx, minSafeX, maxSafeX);
+                }
+            }
+
             return new System.Drawing.Point(candidateX, y);
         }
     }

@@ -1,16 +1,16 @@
 ﻿; VoltDock Windows Installer Script (Inno Setup 6)
 ; Usage:
-;   Single-file layout (3 files in install dir, ~67.6 MB setup, ~76.5 MB on disk):
-;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
-;   App-subfolder layout (clean root + app\ runtime, ~51.4 MB setup, fastest cold start):
-;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+;   Single-file layout (3 files in install dir, ~67.7 MB setup, ~76.6 MB on disk):
+;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+;   App-subfolder layout (clean root + app\ runtime, ~51.5 MB setup, fastest cold start):
+;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 
 #ifndef InstallerLayout
   #define InstallerLayout "singlefile"
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.2.1"
+  #define MyAppVersion "2.3.0"
 #endif
 
 #ifndef MyAppTag
@@ -182,17 +182,23 @@ begin
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
     // Always remove LaunchAtLogin entry even if enabled later inside VoltDock Settings
     RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'VoltDock');
 
-    if (not UninstallSilent) and RegKeyExists(HKEY_CURRENT_USER, 'Software\VoltDock') then
+    DataDir := ExpandConstant('{localappdata}\VoltDock');
+    if (not UninstallSilent) and (DirExists(DataDir) or RegKeyExists(HKEY_CURRENT_USER, 'Software\VoltDock')) then
     begin
       if MsgBox(ExpandConstant('{cm:RemoveSettingsConfirm}'), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
-        RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\VoltDock');
+        if DirExists(DataDir) then
+          DelTree(DataDir, True, True, True);
+        if RegKeyExists(HKEY_CURRENT_USER, 'Software\VoltDock') then
+          RegDeleteKeyIncludingSubkeys(HKEY_CURRENT_USER, 'Software\VoltDock');
       end;
     end;
   end;

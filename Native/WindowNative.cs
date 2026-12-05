@@ -134,6 +134,23 @@ namespace VoltDock.Native
             return 1.0;
         }
 
+        internal static List<IntPtr> EnumTopLevelWindowsByClass(string className)
+        {
+            var result = new List<IntPtr>();
+            IntPtr prev = IntPtr.Zero;
+            while (true)
+            {
+                IntPtr next = FindWindowEx(IntPtr.Zero, prev, className, null);
+                if (next == IntPtr.Zero)
+                {
+                    break;
+                }
+                result.Add(next);
+                prev = next;
+            }
+            return result;
+        }
+
         internal static List<ChildWindowInfo> EnumVisibleChildren(IntPtr parentHwnd)
         {
             var list = new List<ChildWindowInfo>();

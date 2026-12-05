@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Media;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Threading;
@@ -23,26 +24,41 @@ namespace VoltDock
         private readonly Application _wpfApp;
         private readonly bool _demoMode;
         private readonly AppPreferences _prefs;
+        private readonly BatteryHistoryStore _history;
         private readonly WinForms.NotifyIcon _tray;
 
         private readonly DockStripWindow _strip;
         private readonly QuickFlyoutWindow _quickFlyout;
         private readonly ControlCenterWindow _controlCenter;
         private readonly TrayMenuWindow _trayMenu;
+        private readonly AlertToastWindow _alertToast;
 
         private readonly DispatcherTimer _pollTimer = new();
         private readonly DispatcherTimer _hotplugDebounce = new();
         private readonly DispatcherTimer _layoutTimer = new();
         private readonly DispatcherTimer _clickDisambig = new();
+        private readonly DispatcherTimer _hoverOpenTimer = new();
+        private readonly DispatcherTimer _hoverCloseTimer = new();
+        private readonly DispatcherTimer _startupUpdateTimer = new();
 
         private DrawingIcon _currentTrayIcon;
-        private BatteryReading[] _allReadings = Array.Empty<BatteryReading>();
+        private BatteryReading[] _liveReadings = Array.Empty<BatteryReading>();
+        private BatteryReading[] _visibleReadings = Array.Empty<BatteryReading>();
+        private BatteryReading[] _hiddenReadings = Array.Empty<BatteryReading>();
         private BatteryReading[] _summary = Array.Empty<BatteryReading>();
+
         private readonly HashSet<string> _notifiedLowDevices = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _wasChargingNotFull = new(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> _notifiedFullDevices = new(StringComparer.OrdinalIgnoreCase);
 
         private bool _refreshing;
+        private bool _checkingUpdates;
         private bool _closing;
         private bool _inspectingTaskbar;
+
+        private bool _pointerInStrip;
+        private bool _pointerInFlyout;
+        private bool _flyoutOpenedByHover;
 
         private bool _pendingClickFromTray;
         private DrawingPoint _pendingClickPos;
@@ -53,7 +69,7 @@ namespace VoltDock
         private TaskbarBandSnapshot? _lastDockSnapshot;
         private DrawingSize _lastScannedStripSize;
 
-        public VoltDockApplication(Application wpfApp, bool demoMode, UiTheme? overrideTheme = null)
+        public VoltDockApplication(Application wpfApp, bool demoMode, UiTheme? overrideTheme = null, AppLanguage? overrideLang = null)
         {
             _wpfApp = wpfApp;
             _demoMode = demoMode;
@@ -62,12 +78,17 @@ namespace VoltDock
             {
                 _prefs.SetTheme(overrideTheme.Value);
             }
+            if (overrideLang.HasValue)
+            {
+                _prefs.SetLanguage(overrideLang.Value);
+            }
             ThemePalette.LowBatteryThreshold = _prefs.LowBatteryThreshold;
+            _history = new BatteryHistoryStore(_prefs.DataDirectory, demoMode);
 
             _currentTrayIcon = ThemePalette.CreateProgrammaticTrayIcon(_prefs.Theme, null, false);
             _tray = new WinForms.NotifyIcon
             {
-                Text = "VoltDock 外设电量坞",
+                Text = Localizer.T("app.title"),
                 Icon = _currentTrayIcon,
                 Visible = true
             };
@@ -83,8 +104,11 @@ namespace VoltDock
                 }
             };
 
+            _alertToast = new AlertToastWindow();
+            _alertToast.ApplyTheme(_prefs.Theme);
+
             _trayMenu = new TrayMenuWindow(
-                () => _allReadings.Length,
+                () => _visibleReadings.Count(r => !r.IsOfflineCached),
                 () => OpenPanel(controlCenter: false),
                 () => OpenPanel(controlCenter: true),
                 SelectTheme,
@@ -94,36 +118,89 @@ namespace VoltDock
             _trayMenu.ApplyTheme(_prefs.Theme);
 
             _strip = new DockStripWindow(demoMode, () => _summary);
+            _strip.SetCompact(_prefs.CompactStrip);
             _strip.ApplyTheme(_prefs.Theme);
             _strip.EnsureNativeHandle();
 
             _quickFlyout = new QuickFlyoutWindow(
                 demoMode,
                 () => _summary,
+                r => _history.EstimateDischarge(r.Id, r).RemainingHours,
                 TriggerRefresh,
                 () => OpenPanel(controlCenter: true));
             _quickFlyout.ApplyTheme(_prefs.Theme);
             _quickFlyout.BoundsNeedReanchor += (_, _) =>
             {
-                if (WinForms.Screen.PrimaryScreen != null && _quickFlyout.IsVisible)
+                WinForms.Screen? target = ResolveTargetScreen();
+                if (target != null && _quickFlyout.IsVisible)
                 {
-                    AnchorPopup(_quickFlyout, QuickFlyoutWindow.ShadowGutter, WinForms.Screen.PrimaryScreen.WorkingArea);
+                    AnchorPopup(_quickFlyout, QuickFlyoutWindow.ShadowGutter, target.WorkingArea);
+                }
+            };
+            _quickFlyout.PointerEntered += (_, _) =>
+            {
+                _pointerInFlyout = true;
+                _hoverCloseTimer.Stop();
+            };
+            _quickFlyout.PointerLeft += (_, _) =>
+            {
+                _pointerInFlyout = false;
+                if (_flyoutOpenedByHover && !_pointerInStrip)
+                {
+                    _hoverCloseTimer.Stop();
+                    _hoverCloseTimer.Start();
                 }
             };
 
             _controlCenter = new ControlCenterWindow(
                 demoMode,
                 _prefs,
-                () => _allReadings,
-                TriggerRefresh,
-                ExportDiagnostics,
-                () => OpenPanel(controlCenter: false),
-                SelectTheme,
-                ApplyDisplayPreferences,
-                ToggleDevicePin);
+                new ControlCenterCallbacks
+                {
+                    VisibleReadingsProvider = () => _visibleReadings,
+                    HiddenReadingsProvider = () => _hiddenReadings,
+                    HistoryStore = _history,
+                    OnRefresh = TriggerRefresh,
+                    OnExportDiagnostics = ExportDiagnostics,
+                    OnSwitchToFlyout = () => OpenPanel(controlCenter: false),
+                    OnSelectTheme = SelectTheme,
+                    OnSelectLanguage = SelectLanguage,
+                    OnPreferencesChanged = OnPreferencesChanged,
+                    OnResetFloatingPosition = ResetFloatingPosition,
+                    OnTogglePin = ToggleDevicePin,
+                    OnRenameDevice = RenameDevice,
+                    OnSetDeviceKind = SetDeviceKind,
+                    OnSetDeviceHidden = SetDeviceHidden,
+                    OnMoveDeviceOrder = MoveDeviceOrder,
+                    OnForgetOfflineDevice = ForgetOfflineDevice,
+                    OnClearDeviceHistory = ClearDeviceHistory,
+                    OnCheckUpdates = () => _ = CheckForUpdatesAsync(silent: false),
+                    OnOpenUrl = OpenExternalUrl
+                });
 
             _strip.PrimaryClicked += (_, _) => HandlePrimaryClick(fromTray: false);
             _strip.ContextMenuRequested += (_, _) => ShowContextMenuAtCursor();
+            _strip.HoverEntered += (_, _) =>
+            {
+                _pointerInStrip = true;
+                _hoverCloseTimer.Stop();
+                if (_prefs.HoverToOpenFlyout && !_trayMenu.IsVisible && !_controlCenter.IsVisible && !_strip.IsDragging && !_quickFlyout.IsVisible)
+                {
+                    _hoverOpenTimer.Stop();
+                    _hoverOpenTimer.Start();
+                }
+            };
+            _strip.HoverLeft += (_, _) =>
+            {
+                _pointerInStrip = false;
+                _hoverOpenTimer.Stop();
+                if (_flyoutOpenedByHover && _quickFlyout.IsVisible && !_pointerInFlyout)
+                {
+                    _hoverCloseTimer.Stop();
+                    _hoverCloseTimer.Start();
+                }
+            };
+            _strip.FloatingDragged += OnStripFloatingDragged;
             _strip.HardwareChanged += (_, _) =>
             {
                 if (!_demoMode && !_closing)
@@ -138,6 +215,27 @@ namespace VoltDock
             {
                 _clickDisambig.Stop();
                 OpenPanel(controlCenter: false);
+            };
+
+            _hoverOpenTimer.Interval = TimeSpan.FromMilliseconds(350);
+            _hoverOpenTimer.Tick += (_, _) =>
+            {
+                _hoverOpenTimer.Stop();
+                if (_pointerInStrip && _prefs.HoverToOpenFlyout && !_trayMenu.IsVisible && !_controlCenter.IsVisible && !_strip.IsDragging)
+                {
+                    OpenFlyoutByHover();
+                }
+            };
+
+            _hoverCloseTimer.Interval = TimeSpan.FromMilliseconds(320);
+            _hoverCloseTimer.Tick += (_, _) =>
+            {
+                _hoverCloseTimer.Stop();
+                if (_flyoutOpenedByHover && !_pointerInStrip && !_pointerInFlyout && _quickFlyout.IsVisible)
+                {
+                    _flyoutOpenedByHover = false;
+                    _quickFlyout.Hide();
+                }
             };
 
             _hotplugDebounce.Interval = TimeSpan.FromMilliseconds(1200);
@@ -156,7 +254,18 @@ namespace VoltDock
             _layoutTimer.Interval = TimeSpan.FromMilliseconds(650);
             _layoutTimer.Tick += (_, _) => UpdateLayoutAndDock();
 
+            _startupUpdateTimer.Interval = TimeSpan.FromSeconds(6);
+            _startupUpdateTimer.Tick += (_, _) =>
+            {
+                _startupUpdateTimer.Stop();
+                if (!_demoMode && !_closing && _prefs.AutoCheckUpdates && ShouldRunSilentUpdateCheck())
+                {
+                    _ = CheckForUpdatesAsync(silent: true);
+                }
+            };
+
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
+            SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
         }
 
         public void Start()
@@ -167,9 +276,74 @@ namespace VoltDock
             _layoutTimer.Start();
             TriggerRefresh();
 
+            if (!_demoMode && _prefs.AutoCheckUpdates)
+            {
+                _startupUpdateTimer.Start();
+            }
+
             if (_demoMode)
             {
-                OpenPanel(controlCenter: true, openSettings: true);
+                OpenPanel(controlCenter: true, openSettings: false);
+            }
+        }
+
+        private bool ShouldRunSilentUpdateCheck()
+        {
+            return !_prefs.LastUpdateCheckUtc.HasValue
+                || (DateTime.UtcNow - _prefs.LastUpdateCheckUtc.Value).TotalHours >= 24.0;
+        }
+
+        private async Task CheckForUpdatesAsync(bool silent)
+        {
+            if (_checkingUpdates || _closing) return;
+            _checkingUpdates = true;
+            _controlCenter.SetUpdateState(checking: true, result: null);
+
+            UpdateCheckResult result = await UpdateChecker.CheckLatestAsync().ConfigureAwait(false);
+            await _wpfApp.Dispatcher.InvokeAsync(() =>
+            {
+                _checkingUpdates = false;
+                if (_closing) return;
+
+                if (result.Status != UpdateCheckStatus.Failed)
+                {
+                    _prefs.MarkUpdateCheckedUtc(DateTime.UtcNow);
+                }
+                _controlCenter.SetUpdateState(checking: false, result: result);
+
+                if (result.Status == UpdateCheckStatus.UpdateAvailable
+                    && !string.IsNullOrWhiteSpace(result.LatestTag)
+                    && !IsFullscreenSuppressed())
+                {
+                    string body = !string.IsNullOrWhiteSpace(result.Highlights)
+                        ? result.Highlights
+                        : Localizer.Tf("set.update_available_fmt", result.LatestTag);
+                    string url = result.ReleaseUrl ?? UpdateChecker.RepoReleasesPage;
+
+                    ShowToast(
+                        AlertToastKind.UpdateAvailable,
+                        Localizer.Tf("alert.update_title_fmt", result.LatestTag),
+                        body,
+                        Localizer.T("alert.update_action"),
+                        () => OpenExternalUrl(url),
+                        playSound: !silent,
+                        durationSeconds: 8.0);
+                }
+            });
+        }
+
+        private static void OpenExternalUrl(string url)
+        {
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(url) && (url.StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
+                {
+                    Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
+                }
+            }
+            catch
+            {
+                // Ignore browser launch errors
             }
         }
 
@@ -177,6 +351,8 @@ namespace VoltDock
         {
             if (_closing) return;
             _clickDisambig.Stop();
+            _hoverOpenTimer.Stop();
+            _flyoutOpenedByHover = false;
             _quickFlyout.Hide();
 
             DrawingPoint pt = WinForms.Cursor.Position;
@@ -193,15 +369,116 @@ namespace VoltDock
             _quickFlyout.ApplyTheme(theme);
             _controlCenter.ApplyTheme(theme);
             _trayMenu.ApplyTheme(theme);
+            _alertToast.ApplyTheme(theme);
             UpdateTrayIcon();
 
-            _lastDockSnapshot = null;
-            _lastDockScanUtc = DateTime.MinValue;
+            InvalidateDockCache();
             UpdateLayoutAndDock();
+        }
+
+        private void SelectLanguage(AppLanguage language)
+        {
+            if (_closing) return;
+            _prefs.SetLanguage(language);
+            RebuildFromLiveReadings();
+            _trayMenu.RebuildVisuals();
+        }
+
+        private void OnPreferencesChanged(bool systemBatteryToggled)
+        {
+            if (_closing) return;
+            ThemePalette.LowBatteryThreshold = _prefs.LowBatteryThreshold;
+            _pollTimer.Interval = TimeSpan.FromMinutes(_prefs.RefreshIntervalMinutes);
+            _strip.SetCompact(_prefs.CompactStrip);
+            if (!_prefs.HoverToOpenFlyout)
+            {
+                _hoverOpenTimer.Stop();
+                _hoverCloseTimer.Stop();
+                _flyoutOpenedByHover = false;
+            }
+            InvalidateDockCache();
+            RebuildFromLiveReadings();
+
+            if (systemBatteryToggled)
+            {
+                TriggerRefresh();
+            }
+        }
+
+        private void ResetFloatingPosition()
+        {
+            _prefs.ResetFloatingPosition();
+            InvalidateDockCache();
+            UpdateLayoutAndDock();
+            _controlCenter.SyncUiState();
+        }
+
+        private void OnStripFloatingDragged(double leftDip, double topDip)
+        {
+            if (_closing) return;
+            DrawingRect virtualBoundsPx = WinForms.SystemInformation.VirtualScreen;
+            double scale = WindowNative.GetDpiScale(_strip.Handle);
+            double minL = virtualBoundsPx.Left / scale + 4;
+            double minT = virtualBoundsPx.Top / scale + 4;
+            double maxL = virtualBoundsPx.Right / scale - _strip.Width - 4;
+            double maxT = virtualBoundsPx.Bottom / scale - _strip.Height - 4;
+
+            double clampedL = Math.Clamp(leftDip, minL, Math.Max(minL, maxL));
+            double clampedT = Math.Clamp(topDip, minT, Math.Max(minT, maxT));
+            _strip.Left = clampedL;
+            _strip.Top = clampedT;
+            _prefs.SaveFloatingPosition(clampedL, clampedT);
+            _controlCenter.SyncUiState();
+        }
+
+        private void ToggleDevicePin(string deviceId)
+        {
+            _prefs.TogglePin(deviceId);
+            RebuildFromLiveReadings();
+        }
+
+        private void RenameDevice(string deviceId, string? alias)
+        {
+            _prefs.SetDeviceAlias(deviceId, alias);
+            RebuildFromLiveReadings();
+        }
+
+        private void SetDeviceKind(string deviceId, DeviceKind? kindOverride)
+        {
+            _prefs.SetDeviceKindOverride(deviceId, kindOverride);
+            RebuildFromLiveReadings();
+        }
+
+        private void SetDeviceHidden(string deviceId, bool hidden)
+        {
+            _prefs.SetDeviceHidden(deviceId, hidden);
+            RebuildFromLiveReadings();
+        }
+
+        private void MoveDeviceOrder(string deviceId, int delta)
+        {
+            var ids = _visibleReadings.Select(r => r.Id).ToList();
+            _prefs.MoveDeviceOrder(deviceId, delta, ids);
+            RebuildFromLiveReadings();
+        }
+
+        private void ForgetOfflineDevice(string deviceId)
+        {
+            _prefs.ForgetOfflineDevice(deviceId);
+            RebuildFromLiveReadings();
+        }
+
+        private void ClearDeviceHistory(string deviceId)
+        {
+            _history.ClearDeviceHistory(deviceId);
+            RebuildFromLiveReadings();
         }
 
         private void HandlePrimaryClick(bool fromTray)
         {
+            _hoverOpenTimer.Stop();
+            _flyoutOpenedByHover = false;
+
             DrawingPoint nowPos = WinForms.Cursor.Position;
             DrawingSize dblSize = WinForms.SystemInformation.DoubleClickSize;
             int nowTick = Environment.TickCount;
@@ -232,32 +509,26 @@ namespace VoltDock
             }
         }
 
-        private void ApplyDisplayPreferences(
-            int intervalMinutes,
-            int lowThreshold,
-            DockMode dockMode,
-            int maxStripItems,
-            bool showSystemBattery,
-            bool lowBatteryNotifications)
+        private void OnDisplaySettingsChanged(object? sender, EventArgs e)
         {
-            bool systemBatteryToggled = showSystemBattery != _prefs.ShowSystemBattery;
-            _prefs.SaveDisplay(intervalMinutes, lowThreshold, dockMode, maxStripItems, showSystemBattery, lowBatteryNotifications);
-            ThemePalette.LowBatteryThreshold = _prefs.LowBatteryThreshold;
-            _pollTimer.Interval = TimeSpan.FromMinutes(_prefs.RefreshIntervalMinutes);
-            _lastDockScanUtc = DateTime.MinValue;
-            _lastDockSnapshot = null;
-
-            RebuildSummaryAndVisuals();
-            if (systemBatteryToggled)
+            if (!_closing)
             {
-                TriggerRefresh();
+                _wpfApp.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    InvalidateDockCache();
+                    UpdateLayoutAndDock();
+                    if (_controlCenter.IsVisible)
+                    {
+                        _controlCenter.SyncUiState();
+                    }
+                }));
             }
         }
 
-        private void ToggleDevicePin(string deviceId)
+        private void InvalidateDockCache()
         {
-            _prefs.TogglePin(deviceId);
-            RebuildSummaryAndVisuals();
+            _lastDockSnapshot = null;
+            _lastDockScanUtc = DateTime.MinValue;
         }
 
         private void ExportDiagnostics()
@@ -266,8 +537,8 @@ namespace VoltDock
             {
                 string path = DiagnosticsLog.RunAndWriteReport();
                 WinForms.DialogResult result = WinForms.MessageBox.Show(
-                    $"诊断报告已导出：\n{path}\n\n是否立即打开查看？",
-                    "VoltDock 设备诊断",
+                    Localizer.Tf("app.diag_saved_msg_fmt", path),
+                    Localizer.T("app.diag_saved_title"),
                     WinForms.MessageBoxButtons.YesNo,
                     WinForms.MessageBoxIcon.Information);
                 if (result == WinForms.DialogResult.Yes)
@@ -277,8 +548,56 @@ namespace VoltDock
             }
             catch (Exception ex)
             {
-                WinForms.MessageBox.Show($"导出诊断报告失败：{ex.Message}", "VoltDock", WinForms.MessageBoxButtons.OK, WinForms.MessageBoxIcon.Warning);
+                WinForms.MessageBox.Show(
+                    Localizer.Tf("app.diag_failed_fmt", ex.Message),
+                    "VoltDock",
+                    WinForms.MessageBoxButtons.OK,
+                    WinForms.MessageBoxIcon.Warning);
             }
+        }
+
+        private WinForms.Screen? ResolveTargetScreen()
+        {
+            WinForms.Screen[] all = WinForms.Screen.AllScreens;
+            if (!string.IsNullOrWhiteSpace(_prefs.PreferredMonitorDevice))
+            {
+                WinForms.Screen? match = Array.Find(all, s => string.Equals(s.DeviceName, _prefs.PreferredMonitorDevice, StringComparison.OrdinalIgnoreCase));
+                if (match != null)
+                {
+                    return match;
+                }
+            }
+            return WinForms.Screen.PrimaryScreen ?? (all.Length > 0 ? all[0] : null);
+        }
+
+        private bool IsFullscreenSuppressed()
+        {
+            if (!_prefs.FullscreenDoNotDisturb)
+            {
+                return false;
+            }
+            WinForms.Screen? primary = WinForms.Screen.PrimaryScreen;
+            WinForms.Screen? target = ResolveTargetScreen();
+            if (target != null && IsScreenFullscreen(target.Bounds))
+            {
+                return true;
+            }
+            if (primary != null && (target == null || primary.Bounds != target.Bounds) && IsScreenFullscreen(primary.Bounds))
+            {
+                return true;
+            }
+            return false;
+        }
+
+        private bool IsScreenFullscreen(DrawingRect screenBounds)
+        {
+            return WindowNative.IsFullscreenActive(
+                screenBounds,
+                _strip.Handle,
+                _quickFlyout.Handle,
+                _controlCenter.Handle,
+                _trayMenu.Handle,
+                _alertToast.Handle);
         }
 
         private DrawingSize GetStripPhysicalSize(double dpiScale)
@@ -288,14 +607,14 @@ namespace VoltDock
                 Math.Max(1, (int)Math.Round(_strip.Height * dpiScale)));
         }
 
-        private async void InspectTaskbarSlotAsync(TaskbarBandSnapshot band, DrawingSize stripPx, int marginPx)
+        private async void InspectTaskbarSlotAsync(TaskbarBandSnapshot band, DrawingSize stripPx, int marginPx, int offsetPx)
         {
             _inspectingTaskbar = true;
             _lastDockScanUtc = DateTime.UtcNow;
             TaskbarBandSnapshot? inspected = null;
             try
             {
-                inspected = await Task.Run(() => TaskbarDockLocator.InspectFreeSlot(band, stripPx, marginPx)).ConfigureAwait(false);
+                inspected = await Task.Run(() => TaskbarDockLocator.InspectFreeSlot(band, stripPx, marginPx, offsetPx)).ConfigureAwait(false);
             }
             catch
             {
@@ -308,8 +627,8 @@ namespace VoltDock
                 {
                     if (!_closing && inspected != null && _summary.Length > 0)
                     {
-                        double currentScale = WindowNative.GetDpiScale(_strip.Handle);
-                        if (GetStripPhysicalSize(currentScale) == stripPx)
+                        double currentScale = WindowNative.GetDpiScale(band.TaskbarHandle != IntPtr.Zero ? band.TaskbarHandle : _strip.Handle);
+                        if (GetStripPhysicalSize(currentScale) == stripPx && inspected.AppliedOffsetPx == _prefs.HorizontalOffsetPx)
                         {
                             _lastDockSnapshot = inspected;
                             _lastScannedStripSize = stripPx;
@@ -334,31 +653,29 @@ namespace VoltDock
 
         private void UpdateLayoutAndDock()
         {
-            if (_closing) return;
-            WinForms.Screen? primary = WinForms.Screen.PrimaryScreen;
-            if (primary == null) return;
+            if (_closing || _strip.IsDragging) return;
+            WinForms.Screen? targetScreen = ResolveTargetScreen();
+            if (targetScreen == null) return;
 
-            DrawingRect workArea = primary.WorkingArea;
-            IntPtr taskbarHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
+            DrawingRect workArea = targetScreen.WorkingArea;
+            IntPtr taskbarHwnd = TaskbarDockLocator.FindTaskbarForScreen(targetScreen.Bounds, out _);
+            if (taskbarHwnd == IntPtr.Zero)
+            {
+                taskbarHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
+            }
             double dpiScale = WindowNative.GetDpiScale(taskbarHwnd != IntPtr.Zero ? taskbarHwnd : _strip.Handle);
 
-            bool fullscreen = WindowNative.IsFullscreenActive(
-                primary.Bounds,
-                _strip.Handle,
-                _quickFlyout.Handle,
-                _controlCenter.Handle,
-                _trayMenu.Handle);
-
+            bool fullscreen = IsScreenFullscreen(targetScreen.Bounds);
             bool hasDevices = _summary.Length > 0;
             bool menuOpen = _trayMenu.IsVisible;
             if (!menuOpen && _strip.SyncWidth(_summary.Length))
             {
-                _lastDockSnapshot = null;
-                _lastDockScanUtc = DateTime.MinValue;
+                InvalidateDockCache();
             }
 
             DrawingSize stripPx = GetStripPhysicalSize(dpiScale);
             bool dockedInline = false;
+            int offsetPx = _prefs.HorizontalOffsetPx;
             var posPx = new DrawingPoint(
                 workArea.Right - stripPx.Width - (int)Math.Round(14 * dpiScale),
                 workArea.Bottom - stripPx.Height - (int)Math.Round(6 * dpiScale));
@@ -366,17 +683,19 @@ namespace VoltDock
             if (hasDevices && _prefs.DockMode == DockMode.TaskbarInline && !fullscreen)
             {
                 int marginPx = Math.Max(4, (int)Math.Round(7 * dpiScale));
-                TaskbarBandSnapshot? band = TaskbarDockLocator.CaptureBand(primary.Bounds, stripPx);
+                TaskbarBandSnapshot? band = TaskbarDockLocator.CaptureBand(targetScreen.Bounds, stripPx);
                 if (band != null)
                 {
                     double sinceScanSec = (DateTime.UtcNow - _lastDockScanUtc).TotalSeconds;
-                    if (!_inspectingTaskbar && (!band.MatchesGeometry(_lastDockSnapshot) || sinceScanSec >= 2.0) && sinceScanSec > 0.35)
+                    bool offsetChanged = _lastDockSnapshot != null && _lastDockSnapshot.AppliedOffsetPx != offsetPx;
+                    if (!_inspectingTaskbar && (!band.MatchesGeometry(_lastDockSnapshot) || offsetChanged || sinceScanSec >= 2.0) && sinceScanSec > 0.30)
                     {
-                        InspectTaskbarSlotAsync(band, stripPx, marginPx);
+                        InspectTaskbarSlotAsync(band, stripPx, marginPx, offsetPx);
                     }
 
                     if (_lastScannedStripSize == stripPx
                         && _lastDockSnapshot?.DockPosition != null
+                        && _lastDockSnapshot.AppliedOffsetPx == offsetPx
                         && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 6.0)
                     {
                         if (band.MatchesGeometry(_lastDockSnapshot))
@@ -388,7 +707,6 @@ namespace VoltDock
                             && band.BandBounds == _lastDockSnapshot.BandBounds
                             && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 2.0)
                         {
-                            // Smoothly step leftward if the tray/right-side widgets expanded while async UIA rescan runs
                             int safeX = Math.Min(_lastDockSnapshot.DockPosition.Value.X, band.TrayBounds.Left - marginPx - stripPx.Width);
                             if (safeX >= band.BandBounds.Left + band.BandBounds.Width / 2)
                             {
@@ -400,13 +718,26 @@ namespace VoltDock
                 }
             }
 
-            _strip.SetTaskbarStyle(dockedInline);
+            bool allowFloatingDrag = !dockedInline && _prefs.DockMode == DockMode.AboveTaskbar;
+            _strip.SetTaskbarStyle(dockedInline, floatingDraggable: allowFloatingDrag);
             bool shouldShowStrip = hasDevices && _prefs.DockMode != DockMode.TrayOnly && !fullscreen;
 
             if (!menuOpen)
             {
                 double dipX = posPx.X / dpiScale;
                 double dipY = posPx.Y / dpiScale;
+
+                if (allowFloatingDrag && _prefs.FloatingLeftDip.HasValue && _prefs.FloatingTopDip.HasValue)
+                {
+                    DrawingRect virtPx = WinForms.SystemInformation.VirtualScreen;
+                    double minL = virtPx.Left / dpiScale + 4;
+                    double minT = virtPx.Top / dpiScale + 4;
+                    double maxL = virtPx.Right / dpiScale - _strip.Width - 4;
+                    double maxT = virtPx.Bottom / dpiScale - _strip.Height - 4;
+                    dipX = Math.Clamp(_prefs.FloatingLeftDip.Value, minL, Math.Max(minL, maxL));
+                    dipY = Math.Clamp(_prefs.FloatingTopDip.Value, minT, Math.Max(minT, maxT));
+                }
+
                 if (double.IsNaN(_strip.Left) || Math.Abs(_strip.Left - dipX) > 0.5) _strip.Left = dipX;
                 if (double.IsNaN(_strip.Top) || Math.Abs(_strip.Top - dipY) > 0.5) _strip.Top = dipY;
 
@@ -435,8 +766,8 @@ namespace VoltDock
             }
 
             string dockStatus = (!hasDevices || _prefs.DockMode == DockMode.TrayOnly)
-                ? "仅系统托盘"
-                : dockedInline ? "任务栏同排嵌入" : "任务栏上方悬浮";
+                ? Localizer.T("dock.tray_only")
+                : dockedInline ? Localizer.T("dock.inline") : Localizer.T("dock.floating");
             _controlCenter.SetDockStatus(dockStatus);
         }
 
@@ -458,18 +789,53 @@ namespace VoltDock
                 popupH = popup.DesiredSize.Height > 1 ? popup.DesiredSize.Height : 340;
             }
 
+            double visibleW = popupW - shadowGutter * 2;
+            double visibleH = popupH - shadowGutter * 2;
+
+            double targetLeft = workRight - visibleW - 14 - shadowGutter;
             double bottomAnchor = _strip.IsVisible ? Math.Min(workBottom, _strip.Top) : workBottom;
-            double targetLeft = Math.Max(workLeft - shadowGutter + 8, workRight - (popupW - shadowGutter) - 14);
-            double targetTop = Math.Max(workTop - shadowGutter + 8, bottomAnchor - (popupH - shadowGutter) - 10);
+            double targetTop = bottomAnchor - visibleH - 10 - shadowGutter;
+
+            // If floating strip was dragged near top edge, open flyout below strip instead
+            if (_strip.IsVisible && targetTop < workTop - shadowGutter + 8)
+            {
+                targetTop = _strip.Top + _strip.Height + 10 - shadowGutter;
+            }
+            if (_strip.IsVisible && _prefs.DockMode == DockMode.AboveTaskbar)
+            {
+                targetLeft = _strip.Left + _strip.Width - visibleW - shadowGutter;
+            }
+
+            targetLeft = Math.Clamp(targetLeft, workLeft - shadowGutter + 8, Math.Max(workLeft - shadowGutter + 8, workRight - visibleW - 8 - shadowGutter));
+            targetTop = Math.Clamp(targetTop, workTop - shadowGutter + 8, Math.Max(workTop - shadowGutter + 8, workBottom - visibleH - 8 - shadowGutter));
 
             if (double.IsNaN(popup.Left) || Math.Abs(popup.Left - targetLeft) > 0.5) popup.Left = targetLeft;
             if (double.IsNaN(popup.Top) || Math.Abs(popup.Top - targetTop) > 0.5) popup.Top = targetTop;
+        }
+
+        private void OpenFlyoutByHover()
+        {
+            if (_closing) return;
+            _flyoutOpenedByHover = true;
+            _quickFlyout.RebuildVisuals();
+            WinForms.Screen? target = ResolveTargetScreen();
+            if (target != null)
+            {
+                AnchorPopup(_quickFlyout, QuickFlyoutWindow.ShadowGutter, target.WorkingArea);
+            }
+            _quickFlyout.ShowActivated = false;
+            _quickFlyout.Show();
+            WindowNative.RaiseTopMostNoActivate(_quickFlyout.Handle);
+            _quickFlyout.ShowActivated = true;
         }
 
         private void OpenPanel(bool controlCenter, bool openSettings = false)
         {
             if (_closing) return;
             _clickDisambig.Stop();
+            _hoverOpenTimer.Stop();
+            _hoverCloseTimer.Stop();
+            _flyoutOpenedByHover = false;
             _trayMenu.Hide();
 
             Window target;
@@ -496,9 +862,10 @@ namespace VoltDock
                 gutter = QuickFlyoutWindow.ShadowGutter;
             }
 
-            if (WinForms.Screen.PrimaryScreen != null)
+            WinForms.Screen? scr = ResolveTargetScreen();
+            if (scr != null)
             {
-                AnchorPopup(target, gutter, WinForms.Screen.PrimaryScreen.WorkingArea);
+                AnchorPopup(target, gutter, scr.WorkingArea);
             }
             target.Show();
             target.Activate();
@@ -506,8 +873,11 @@ namespace VoltDock
 
         private void UpdateTrayIcon()
         {
-            int? lowest = _summary.Where(r => r.Percent.HasValue).Select(r => r.Percent).Min();
-            bool anyCharging = _summary.Any(r => r.IsCharging);
+            var onlineSummary = _summary.Where(r => !r.IsOfflineCached && r.Percent.HasValue).ToList();
+            var pool = onlineSummary.Count > 0 ? onlineSummary : _summary.Where(r => r.Percent.HasValue).ToList();
+            int? lowest = pool.Count > 0 ? pool.Min(r => r.Percent) : null;
+            bool anyCharging = pool.Any(r => r.IsCharging);
+
             DrawingIcon nextIcon = ThemePalette.CreateProgrammaticTrayIcon(_prefs.Theme, lowest, anyCharging);
             DrawingIcon oldIcon = _currentTrayIcon;
             _currentTrayIcon = nextIcon;
@@ -515,16 +885,16 @@ namespace VoltDock
             oldIcon.Dispose();
         }
 
-        private void RebuildSummaryAndVisuals()
+        private void RebuildFromLiveReadings()
         {
-            _summary = ProtocolRegistry.SelectSummary(_allReadings, _prefs.PinnedDeviceIds, _prefs.MaxStripItems);
+            _visibleReadings = ProtocolRegistry.MergeWithPreferences(_liveReadings, _prefs, out _hiddenReadings);
+            _summary = ProtocolRegistry.SelectSummary(_visibleReadings, _prefs.PinnedDeviceIds, _prefs.MaxStripItems);
 
-            string joined = string.Join(" / ", _summary.Select(r => $"{r.Name} {r.DisplayPercent}"));
-            string tooltip = "VoltDock" + (_demoMode ? " (演示)" : "") + (joined.Length > 0 ? "\n" + joined : " - 暂无外设");
+            string joined = string.Join(" / ", _summary.Select(r => $"{r.Name} {r.DisplayPercent}{(r.IsOfflineCached ? "*" : "")}"));
+            string tooltip = "VoltDock" + (_demoMode ? $" ({Localizer.T("app.demo")})" : "") + (joined.Length > 0 ? "\n" + joined : " - " + Localizer.T("app.no_devices"));
             _tray.Text = tooltip.Length > 127 ? tooltip.Substring(0, 124) + "..." : tooltip;
 
             UpdateTrayIcon();
-
             _strip.RebuildVisuals();
             _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalMinutes);
             _controlCenter.SyncUiState();
@@ -537,33 +907,112 @@ namespace VoltDock
             _controlCenter.SetRefreshState(_refreshing, _lastRefresh);
         }
 
-        private void CheckLowBatteryAlerts()
+        private void ShowToast(
+            AlertToastKind kind,
+            string title,
+            string body,
+            string? actionText,
+            Action? onAction,
+            bool playSound,
+            double durationSeconds = 6.0)
         {
-            if (!_prefs.LowBatteryNotifications || _demoMode)
+            WinForms.Screen? scr = ResolveTargetScreen();
+            if (scr == null) return;
+
+            _alertToast.ShowAlert(kind, title, body, actionText, onAction, scr.WorkingArea, durationSeconds);
+
+            if (playSound && _prefs.AlertSoundEnabled)
+            {
+                try
+                {
+                    if (kind == AlertToastKind.LowBattery)
+                    {
+                        SystemSounds.Exclamation.Play();
+                    }
+                    else
+                    {
+                        SystemSounds.Asterisk.Play();
+                    }
+                }
+                catch
+                {
+                    // Ignore audio failures
+                }
+            }
+        }
+
+        private void CheckBatteryAlerts()
+        {
+            if (_demoMode)
             {
                 return;
             }
 
+            bool suppressed = IsFullscreenSuppressed();
             var lowAlerts = new List<string>();
-            foreach (BatteryReading r in _allReadings)
+            var fullAlerts = new List<string>();
+
+            foreach (BatteryReading r in _visibleReadings)
             {
-                if (!r.Percent.HasValue) continue;
+                if (!r.Percent.HasValue || r.IsOfflineCached) continue;
+
+                // Low battery state machine
                 if (r.IsCharging || r.Percent.Value > _prefs.LowBatteryThreshold + 5)
                 {
                     _notifiedLowDevices.Remove(r.Id);
                 }
-                else if (r.Percent.Value <= _prefs.LowBatteryThreshold && _notifiedLowDevices.Add(r.Id))
+                else if (_prefs.LowBatteryNotifications && r.Percent.Value <= _prefs.LowBatteryThreshold && _notifiedLowDevices.Add(r.Id))
                 {
                     lowAlerts.Add($"{r.Name} ({r.Percent.Value}%)");
                 }
+
+                // Full charge (100%) state machine: only fire after observing an active charging state below 100%
+                if (r.IsCharging && r.Percent.Value < 100)
+                {
+                    _wasChargingNotFull.Add(r.Id);
+                    _notifiedFullDevices.Remove(r.Id);
+                }
+                else if (r.Percent.Value < 98 && !r.IsCharging)
+                {
+                    _wasChargingNotFull.Remove(r.Id);
+                    _notifiedFullDevices.Remove(r.Id);
+                }
+                else if (_prefs.FullBatteryNotifications
+                    && r.Percent.Value == 100
+                    && _wasChargingNotFull.Contains(r.Id)
+                    && _notifiedFullDevices.Add(r.Id))
+                {
+                    _wasChargingNotFull.Remove(r.Id);
+                    fullAlerts.Add(r.Name);
+                }
+            }
+
+            if (suppressed)
+            {
+                return;
             }
 
             if (lowAlerts.Count > 0)
             {
-                _tray.BalloonTipTitle = "VoltDock 低电量提醒";
-                _tray.BalloonTipText = "以下外设电量偏低，请及时充电：" + string.Join("、", lowAlerts);
-                _tray.BalloonTipIcon = WinForms.ToolTipIcon.Warning;
-                _tray.ShowBalloonTip(5000);
+                ShowToast(
+                    AlertToastKind.LowBattery,
+                    Localizer.T("alert.low_title"),
+                    Localizer.Tf("alert.low_body_fmt", string.Join("、", lowAlerts)),
+                    Localizer.T("app.quick_flyout"),
+                    () => OpenPanel(controlCenter: false),
+                    playSound: true,
+                    durationSeconds: 6.5);
+            }
+            else if (fullAlerts.Count > 0)
+            {
+                ShowToast(
+                    AlertToastKind.FullBattery,
+                    Localizer.T("alert.full_title"),
+                    Localizer.Tf("alert.full_body_fmt", string.Join("、", fullAlerts)),
+                    Localizer.T("alert.dismiss"),
+                    null,
+                    playSound: true,
+                    durationSeconds: 6.0);
             }
         }
 
@@ -587,7 +1036,7 @@ namespace VoltDock
             {
                 if (_demoMode)
                 {
-                    await Task.Delay(160).ConfigureAwait(false);
+                    await Task.Delay(140).ConfigureAwait(false);
                     scanned = ProtocolRegistry.CreateDemoReadings();
                 }
                 else
@@ -604,14 +1053,20 @@ namespace VoltDock
             {
                 if (_closing) return;
 
-                _allReadings = scanned;
+                _liveReadings = scanned;
                 _lastRefresh = DateTime.Now;
                 _refreshing = false;
                 _trayMenu.SetRefreshing(false);
 
-                RebuildSummaryAndVisuals();
+                if (!_demoMode)
+                {
+                    _prefs.UpdateOfflineCache(_liveReadings);
+                    _history.RecordLiveReadings(_liveReadings);
+                }
+
+                RebuildFromLiveReadings();
                 UpdateRefreshLabels();
-                CheckLowBatteryAlerts();
+                CheckBatteryAlerts();
             });
         }
 
@@ -627,16 +1082,21 @@ namespace VoltDock
             _closing = true;
 
             SystemEvents.PowerModeChanged -= OnPowerModeChanged;
+            SystemEvents.DisplaySettingsChanged -= OnDisplaySettingsChanged;
 
             _layoutTimer.Stop();
             _pollTimer.Stop();
             _hotplugDebounce.Stop();
             _clickDisambig.Stop();
+            _hoverOpenTimer.Stop();
+            _hoverCloseTimer.Stop();
+            _startupUpdateTimer.Stop();
 
             _tray.Visible = false;
             _tray.Dispose();
             _currentTrayIcon.Dispose();
 
+            try { _alertToast.Close(); } catch { }
             try { _trayMenu.Close(); } catch { }
             try { _controlCenter.Close(); } catch { }
             try { _quickFlyout.Close(); } catch { }

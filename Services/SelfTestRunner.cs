@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using VoltDock.Models;
 using VoltDock.Native;
@@ -369,6 +372,124 @@ namespace VoltDock.Services
             var p3d1 = SonyProtocol.MergePulse3DReport(default, new byte[] { 0xB0, 0, 0, 76, 0x08, 0, 0x11, 0 }, 8);
             var p3d2 = SonyProtocol.MergePulse3DReport(p3d1, new byte[] { 0xB0, 0, 0, 0x80, 0x08, 0, 0x11, 0 }, 8);
             Check("Sony PULSE 3D 76% -> charging keeps 76%", p3d2.Capacity == 76 && p3d2.Charging && p3d2.Connected);
+
+            // 15. v2.3.0 Localizer (4 languages completeness & culture resolution)
+            Check("Localizer all 4 languages complete", Localizer.VerifyAllKeysComplete(out _));
+            Check("Localizer culture resolution",
+                Localizer.Resolve(AppLanguage.Auto, new CultureInfo("zh-CN")) == AppLanguage.ZhCn
+                && Localizer.Resolve(AppLanguage.Auto, new CultureInfo("zh-TW")) == AppLanguage.ZhTw
+                && Localizer.Resolve(AppLanguage.Auto, new CultureInfo("ja-JP")) == AppLanguage.Ja
+                && Localizer.Resolve(AppLanguage.Auto, new CultureInfo("en-US")) == AppLanguage.En
+                && Localizer.Resolve(AppLanguage.Auto, new CultureInfo("fr-FR")) == AppLanguage.En);
+
+            // 16. v2.3.0 UpdateChecker version parsing & comparison
+            Check("UpdateChecker semver compare",
+                UpdateChecker.IsNewerVersion("2.3.0", "v2.3.1")
+                && UpdateChecker.IsNewerVersion("2.3.0", "v2.10.0")
+                && UpdateChecker.IsNewerVersion("2.3.0-rc1", "v2.3.0")
+                && !UpdateChecker.IsNewerVersion("2.3.0", "v2.3.0")
+                && !UpdateChecker.IsNewerVersion("2.3.0", "v2.2.1"));
+            string highlights = UpdateChecker.ExtractReleaseHighlights("## Changes\n- **Feature A**: added\n- Feature B\n");
+            Check("UpdateChecker release highlights", highlights.Contains("Feature A") && highlights.Contains("Feature B"));
+
+            // 17. v2.3.0 Xbox Bluetooth / XInput deduplication
+            var btXbox = new BatteryReading("bluetooth:xbox-1", "Xbox Wireless Controller", "Windows 蓝牙", "Bluetooth PnP", DeviceKind.Gamepad, 78, false, false, "已连接", "Bluetooth");
+            var xiXbox1 = new BatteryReading("xbox:xinput:slot1", "Xbox 无线手柄", "Xbox", "XInput", DeviceKind.Gamepad, 65, false, true, "可充电电池 · 估算", "无线 / 蓝牙");
+            var xiXbox2 = new BatteryReading("xbox:xinput:slot2", "Xbox 无线手柄 #2", "Xbox", "XInput", DeviceKind.Gamepad, 100, false, true, "可充电电池 · 估算", "无线 / 蓝牙");
+            var dedup1 = ProtocolRegistry.DeduplicateReadings(new[] { xiXbox1, btXbox });
+            Check("Xbox BT+XInput dedup (1 pad)", dedup1.Count == 1 && dedup1[0].Id == btXbox.Id && dedup1[0].Percent == 78);
+            var dedup2 = ProtocolRegistry.DeduplicateReadings(new[] { xiXbox1, xiXbox2, btXbox });
+            Check("Xbox BT+2xXInput keeps 2nd dongle pad", dedup2.Count == 2 && dedup2.Any(x => x.Id == btXbox.Id) && dedup2.Any(x => x.Id == xiXbox2.Id));
+
+            // 18. v2.3.0 Compact strip width & taskbar horizontal offset + secondary empty slot
+            double normalW = DockStripWindow.ComputeLogicalWidth(3, UiTheme.Obsidian, false, compact: false);
+            double compactW = DockStripWindow.ComputeLogicalWidth(3, UiTheme.Obsidian, false, compact: true);
+            Check("Compact strip narrows width >=25%", compactW > 0 && compactW <= normalW * 0.75);
+
+            var bandRect = new Rectangle(0, 1040, 1920, 40);
+            var trayRect = new Rectangle(1680, 1040, 240, 40);
+            var occList = new List<Rectangle> { new Rectangle(0, 1040, 620, 40) };
+            var baseDock = TaskbarDockLocator.ComputeDockPosition(bandRect, trayRect, occList, new Size(200, 30), 8, horizontalOffsetPx: 0);
+            var shiftedDock = TaskbarDockLocator.ComputeDockPosition(bandRect, trayRect, occList, new Size(200, 30), 8, horizontalOffsetPx: -40);
+            Check("Taskbar horizontal offset shifts left", baseDock.HasValue && shiftedDock.HasValue && shiftedDock.Value.X == baseDock.Value.X - 40);
+
+            var secTray = new Rectangle(1918, 1040, 2, 40);
+            var secDock = TaskbarDockLocator.ComputeDockPosition(bandRect, secTray, new List<Rectangle>(), new Size(200, 30), 8, allowEmptyOccupied: true);
+            Check("Secondary empty taskbar dock slot", secDock.HasValue && secDock.Value.X == 1918 - 8 - 200);
+
+            // 19. v2.3.0 JSON preferences, device overrides, offline cache & 14-day history / runtime estimate
+            string tempDir = Path.Combine(Path.GetTempPath(), "VoltDock_SelfTest_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                DateTime t0 = new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc);
+                var prefs = new AppPreferences(demoMode: false, dataDirectory: tempDir, allowRegistryMigration: false);
+                prefs.SetLanguage(AppLanguage.En);
+                prefs.SetStripPreferences(compactStrip: true, hoverToOpenFlyout: true, preferredMonitorDevice: "DISPLAY2", horizontalOffsetPx: -24);
+                prefs.SetAlertPreferences(lowBattery: true, fullBattery: true, fullscreenDnd: true, soundEnabled: false);
+                prefs.SetOfflineCacheHours(24);
+                prefs.SetDeviceAlias("dev:kb", "Work 98Pro");
+                prefs.SetDeviceKindOverride("dev:kb", DeviceKind.Keyboard);
+                prefs.SetDeviceHidden("dev:hid", true);
+
+                var liveKb = new BatteryReading("dev:kb", "2.4G Keyboard", "AUSDOM", "RongYuan", DeviceKind.Generic, 80, false, false, "OK", "2.4G");
+                var liveMs = new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 50, false, false, "OK", "2.4G");
+                var liveHid = new BatteryReading("dev:hid", "Hidden Pad", "Xbox", "XInput", DeviceKind.Gamepad, 65, false, true, "OK", "BT");
+                prefs.UpdateOfflineCache(new[] { liveKb, liveMs, liveHid }, nowUtc: t0);
+                prefs.MoveDeviceOrder("dev:ms", -1, new[] { "dev:kb", "dev:ms" });
+
+                // Reload from JSON to verify persistence
+                var reloaded = new AppPreferences(demoMode: false, dataDirectory: tempDir, allowRegistryMigration: false);
+                Check("JSON prefs reload",
+                    reloaded.Language == AppLanguage.En
+                    && reloaded.CompactStrip
+                    && reloaded.HoverToOpenFlyout
+                    && reloaded.HorizontalOffsetPx == -24
+                    && !reloaded.AlertSoundEnabled
+                    && reloaded.PreferredMonitorDevice == "DISPLAY2");
+
+                // Merge with only mouse online 3h later: keyboard appears as offline cached with alias + icon, hidden pad stays hidden
+                BatteryReading[] merged3h = ProtocolRegistry.MergeWithPreferences(new[] { liveMs }, reloaded, out BatteryReading[] hiddenOut, nowUtc: t0.AddHours(3));
+                Check("Offline cache & overrides merge",
+                    merged3h.Length == 2
+                    && merged3h[0].Id == "dev:ms"
+                    && merged3h[1].Id == "dev:kb"
+                    && merged3h[1].IsOfflineCached
+                    && merged3h[1].Name == "Work 98Pro"
+                    && merged3h[1].Kind == DeviceKind.Keyboard
+                    && hiddenOut.Length == 1 && hiddenOut[0].Id == "dev:hid");
+
+                // Expired after 25h
+                BatteryReading[] merged25h = ProtocolRegistry.MergeWithPreferences(new[] { liveMs }, reloaded, out _, nowUtc: t0.AddHours(25));
+                Check("Offline cache expires after 24h", merged25h.Length == 1 && merged25h[0].Id == "dev:ms");
+
+                // Forget offline cache
+                reloaded.ForgetOfflineDevice("dev:kb");
+                Check("Forget offline device removes snapshot", !reloaded.OfflineCache.ContainsKey("dev:kb"));
+
+                // History store: 14-day retention & conservative runtime estimate
+                var hist = new BatteryHistoryStore(tempDir, demoMode: false);
+                hist.RecordLiveReadings(new[] { new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 95, false, false, "OK", "2.4G") }, t0.AddDays(-16));
+                hist.RecordLiveReadings(new[] { new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 60, false, false, "OK", "2.4G") }, t0.AddHours(-2));
+                hist.RecordLiveReadings(new[] { new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 54, false, false, "OK", "2.4G") }, t0);
+                var reloadedHist = new BatteryHistoryStore(tempDir, demoMode: false);
+                var samples7d = reloadedHist.GetSamples("dev:ms", TimeSpan.FromDays(7), t0);
+                var curMs54 = new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 54, false, false, "OK", "2.4G");
+                (double? rate, double? remHours) = reloadedHist.EstimateDischarge("dev:ms", curMs54, t0);
+                Check("History 14d prune & 3%/h => 18h estimate",
+                    samples7d.Count == 2
+                    && rate.HasValue && Math.Abs(rate.Value - 3.0) < 0.05
+                    && remHours.HasValue && Math.Abs(remHours.Value - 18.0) < 0.2);
+
+                var chgMs54 = new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 54, true, false, "OK", "2.4G");
+                Check("Charging device returns null estimate", !reloadedHist.EstimateDischarge("dev:ms", chgMs54, t0).RemainingHours.HasValue);
+
+                // Restore Localizer to Auto after tests
+                Localizer.SetLanguage(AppLanguage.Auto);
+            }
+            finally
+            {
+                try { if (Directory.Exists(tempDir)) Directory.Delete(tempDir, recursive: true); } catch { }
+            }
 
             failures = results;
             return results.Count == 0 ? 0 : results.Count;

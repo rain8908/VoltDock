@@ -63,9 +63,9 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 ## Core Capabilities
 
-- **Seamless Taskbar Docking**: Automatically locates open space left of the Windows system tray via Win32 + UIAutomation, scales cleanly on Per-Monitor high DPI, never steals focus (`WS_EX_NOACTIVATE`), and auto-hides for fullscreen games/videos.
-- **Clear Interaction Split**: **Single-click** opens the compact quick flyout; **double-click** opens the full Control Center (pinned taskbar summary, 31-protocol catalog, themes & polling settings); **right-click** opens the theme-synced rounded WPF menu.
-- **Zero-Intrusion Hotplug & Safe Read-Only Queries**: Reacts to `WM_DEVICECHANGE` and sleep/resume events automatically, alerts once on low battery, and strictly avoids blind undocumented hardware writes.
+- **Seamless Taskbar Docking & Multi-Monitor**: Automatically locates open space left of the Windows system tray (including secondary taskbars via `Shell_SecondaryTrayWnd`), offers **Compact Mode**, **`-200px` to `+200px` horizontal offset**, **free-drag floating positioning**, Per-Monitor high DPI alignment, and auto-hides for fullscreen games/videos.
+- **Rich Control Center, 14-Day Trends & Built-In Help**: **Single-click** (or optional **350ms hover**) opens the quick flyout; **double-click** opens the Control Center with **Device Overview** (inline rename, icon cycling, reorder, hide/restore, 24h sleep cache & Xbox BT/XInput dedup), **Battery Trends** (24h/7d charts & conservative runtime estimation), **31 Protocols**, **Settings** (live 4-language switching & safe GitHub Release update checker), and a visual **Help & Guide** tab.
+- **Theme-Synced Alerts & Safe Read-Only Queries**: Reacts to `WM_DEVICECHANGE` and sleep/resume automatically, displays non-focus-stealing **Low Battery** and **Fully Charged (100%)** toast cards with **Fullscreen Do Not Disturb** and optional soft sound, and strictly avoids blind undocumented hardware writes.
 
 ---
 
@@ -123,19 +123,20 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
-- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`** (~67.6 MB, **Recommended**): Clean 3-file Windows installer (`VoltDock.exe` + uninstaller, ~76.5 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
-- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`** (~51.4 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
-- **`VoltDock-v2.2.1-win-x64-portable.exe`** (~692 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
-- **`VoltDock-v2.2.1-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
+- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`** (~67.7 MB, **Recommended**): Clean 3-file Windows installer (`VoltDock.exe` + uninstaller, ~76.6 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
+- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`** (~51.5 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
+- **`VoltDock-v2.3.0-win-x64-portable.exe`** (~810 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+- **`VoltDock-v2.3.0-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
 
 ### Command-Line Flags
 
 ```powershell
 VoltDock.exe                        # Start normally in taskbar & system tray
-VoltDock.exe --demo                 # Preview UI with simulated devices (never touches registry)
+VoltDock.exe --demo                 # Preview UI with simulated devices & trend charts
 VoltDock.exe --demo --theme studio  # Launch demo in obsidian | telemetry | studio skin
+VoltDock.exe --demo --lang en       # Override UI language (auto | zh-cn | zh-tw | en | ja)
 VoltDock.exe --diagnose             # Scan hardware and export VoltDock-Diagnostics.txt
-VoltDock.exe --self-test            # Run built-in protocol, docking, theme & icon self-tests
+VoltDock.exe --self-test            # Run built-in protocol, docking, i18n, history & theme self-tests
 ```
 
 ---
@@ -155,9 +156,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # Windows Installers (requires Inno Setup 6)
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

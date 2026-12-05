@@ -2,6 +2,29 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.3.0] — 2026-12-06
+
+### Added
+- **Local JSON persistence & automatic migration (`Services/AppPreferences.cs`)**: moved preferences, per-device rules, and offline snapshots to `%LocalAppData%\VoltDock\settings.json` with atomic writes and automatic one-time migration from legacy `HKCU\Software\VoltDock` registry settings.
+- **14-day battery history & conservative runtime estimator (`Services/BatteryHistoryStore.cs`, `UI/ControlCenterWindow.cs`)**: records throttled battery & charging samples in `%LocalAppData%\VoltDock\history.json`, adds a dedicated **Battery Trends** tab with native WPF vector line charts (`24h` / `7d`, charging highlights, low-battery reference line, hover tooltips), and estimates remaining hours only when continuous discharge data is statistically reliable.
+- **Per-device management, offline sleep cache & Xbox dedup (`Services/ProtocolRegistry.cs`, `UI/ControlCenterWindow.cs`)**:
+  - Persists last-known battery for sleeping wireless devices (configurable Off / 6h / 24h / 72h, default 24h) rendered dimmed in taskbar and Control Center with one-click Forget.
+  - Inline device rename, clickable icon-type cycling (Mouse / Keyboard / Headset / Gamepad / Generic), left/right display reordering, and device hiding with collapsible restore list.
+  - Automatic deduplication when an Xbox controller reports over both exact Windows Bluetooth PnP and coarse 4-step XInput, keeping exact Bluetooth readings while preserving multi-controller slots.
+- **Theme-synced alert toast engine (`UI/AlertToastWindow.cs`, `VoltDockApplication.cs`)**: non-focus-stealing bottom-right alert cards for **Low Battery**, **Fully Charged (100%)**, and **Updates**, with **Fullscreen Game/Video Do Not Disturb** and optional soft system sound.
+- **Taskbar strip customization & multi-monitor support (`UI/DockStripWindow.cs`, `Native/TaskbarDockLocator.cs`, `Native/WindowNative.cs`)**:
+  - **Compact mode** (~30% narrower strip), optional **Hover to Open Flyout** (350ms hover delay, auto-close on leave), **Target Display** selector supporting secondary taskbars (`Shell_SecondaryTrayWnd`) with automatic unplug fallback, **`-200px` to `+200px` horizontal offset**, and **free drag-and-remember positioning** in Floating mode.
+- **Live 4-language UI & GitHub Release update checker (`Services/Localizer.cs`, `Services/UpdateChecker.cs`, `Program.cs`)**:
+  - Zero-dependency hot-switching UI across **System Auto / Simplified Chinese / Traditional Chinese / English / Japanese** (plus `--lang` CLI flag) with instant window reload.
+  - Manual & optional daily silent GitHub Release check (`rain8908/VoltDock`) showing version + highlights and opening the browser to download safely (no silent self-downloading binaries).
+- **Built-in Help & Button Legend tab (`UI/ControlCenterWindow.cs`)**: added a 4-language **Help & Guide** tab documenting every card button symbol, taskbar mouse/keyboard shortcut, status color & sleep cache behavior, and quick troubleshooting actions.
+
+### Changed
+- Expanded `SelfTestRunner` with deterministic tests for 4-language completeness, SemVer comparison, Xbox Bluetooth/XInput dedup, compact strip width, taskbar horizontal offset & secondary empty slot, JSON persistence/offline expiry, and 14-day history pruning/discharge estimation.
+- Updated `installer/VoltDock.iss` interactive uninstall cleanup to optionally remove `%LocalAppData%\VoltDock` when confirmed by the user (while keeping silent upgrade data intact).
+
+---
+
 ## [v2.2.1] — 2026-12-05
 
 ### Added

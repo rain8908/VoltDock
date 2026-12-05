@@ -63,9 +63,9 @@
 
 ## 核心特性
 
-- **任务栏无感嵌入**：基于 Win32 + UIAutomation 自动寻找右下角托盘左侧空闲槽位，Per-Monitor 高 DPI 像素级对齐，不抢占应用/游戏焦点（`WS_EX_NOACTIVATE`），全屏自动隐藏。
-- **清晰的单击 / 双击 / 右键交互**：**单击**弹出紧凑快捷电量窗；**双击**打开完整控制中心（设备置顶管理、31 套协议目录、外观与轮询设置）；**右键**弹出与当前皮肤联动的圆角 WPF 悬浮菜单。
-- **零侵入热插拔与安全只读查询**：监听 `WM_DEVICECHANGE` 与系统休眠唤醒自动刷新，低电量触发一次托盘提醒，坚持只发安全只读查询报文、绝不盲写硬件寄存器。
+- **任务栏无感嵌入与多屏微调**：自动避让 Win10/11 托盘左侧图标与小组件（支持副屏任务栏 `Shell_SecondaryTrayWnd`），提供**紧凑模式**、**`-200px ~ +200px` 水平微调**、**悬浮模式自由拖动记忆**、Per-Monitor 高 DPI 像素对齐与全屏游戏自动隐藏。
+- **全能控制中心、14 天趋势图与内置帮助页**：**单击**（或可选**悬停 350ms**）展开快捷电量浮层；**双击**打开控制中心——涵盖**设备总览**（原位改名、改图标、左右调序、隐藏恢复、24h 休眠缓存、Xbox 蓝牙/XInput 自动去重）、**电量趋势**（24h/7d 折线图与保守续航估算）、**31 套协议**、**外观与设置**（4 语实时热切换、安全检查更新）及图文并茂的**使用帮助页**。
+- **主题联动提醒与安全只读查询**：监听热插拔与系统休眠唤醒自动同步；提供不抢焦点的**低电量**与**充满电（100%）**自绘浮层提醒，支持**全屏免打扰**与柔和提示音；坚持只读查询、绝不盲写硬件寄存器。
 
 ---
 
@@ -123,19 +123,20 @@
 
 前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载（文件名自动携带版本号 `vX.Y.Z` 并附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`**（约 67.6 MB，**推荐**）：极简 3 文件目录标准安装包（目录内仅 `VoltDock.exe` 与卸载程序，省硬盘仅占约 76.5 MB），内置 `.NET 10` 运行时，支持中/英/日向导、免 UAC 用户级安装、快捷方式、开机自启同步、升级自动清理旧文件与标准卸载。
-- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`**（约 51.4 MB）：下载体积最小、冷启动最快的标准安装包，运行库收纳在 `app\` 子目录，根目录保持整洁并附带启动快捷方式。
-- **`VoltDock-v2.2.1-win-x64-portable.exe`**（约 692 KB）：轻量便携单文件版，需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-v2.2.1-win-x64-standalone.exe`**（约 72.3 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时，双击即用。
+- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`**（约 67.7 MB，**推荐**）：极简 3 文件目录标准安装包（目录内仅 `VoltDock.exe` 与卸载程序，省硬盘仅占约 76.6 MB），内置 `.NET 10` 运行时，支持中/英/日向导、免 UAC 用户级安装、快捷方式、开机自启同步、升级自动清理旧文件与标准卸载。
+- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`**（约 51.5 MB）：下载体积最小、冷启动最快的标准安装包，运行库收纳在 `app\` 子目录，根目录保持整洁并附带启动快捷方式。
+- **`VoltDock-v2.3.0-win-x64-portable.exe`**（约 810 KB）：轻量便携单文件版，需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-v2.3.0-win-x64-standalone.exe`**（约 72.3 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时，双击即用。
 
 ### 常用命令行参数
 
 ```powershell
 VoltDock.exe                           # 正常后台运行并驻留任务栏与系统托盘
-VoltDock.exe --demo                    # 演示模式（虚拟多设备数据，不修改注册表）
+VoltDock.exe --demo                    # 演示模式（虚拟多设备数据与历史趋势图）
 VoltDock.exe --demo --theme telemetry  # 指定皮肤启动演示（obsidian / telemetry / studio）
+VoltDock.exe --demo --lang en          # 指定界面语言（auto / zh-cn / zh-tw / en / ja）
 VoltDock.exe --diagnose                # 扫描本机外设并导出 VoltDock-Diagnostics.txt
-VoltDock.exe --self-test               # 运行内置 31 套协议解析、停靠、皮肤与托盘图标自检
+VoltDock.exe --self-test               # 运行内置 31 套协议、停靠、多语言、历史与皮肤自检
 ```
 
 ---
@@ -155,9 +156,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # 打包 Windows 双布局标准安装包（需 Inno Setup 6）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

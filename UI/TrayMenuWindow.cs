@@ -169,7 +169,7 @@ namespace VoltDock.UI
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = $"{onlineCount} 台在线",
+                    Text = Localizer.Tf("app.online_count_fmt", onlineCount),
                     FontFamily = _theme == UiTheme.Telemetry ? pal.MonoFont : pal.UiFont,
                     FontSize = 10.5,
                     Foreground = pal.TextSecondary
@@ -229,8 +229,8 @@ namespace VoltDock.UI
             // 2. Primary Window Actions
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 10,2.5 L 5,11 H 9.5 L 8.2,17.5 L 15,9 H 10.5 Z", pal.IconStroke),
-                label: "打开快捷电量弹窗",
-                hint: "单击",
+                label: Localizer.T("app.open_flyout"),
+                hint: Localizer.T("app.click"),
                 pal: pal,
                 enabled: true,
                 danger: false,
@@ -238,8 +238,8 @@ namespace VoltDock.UI
 
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 3,5 H 17 M 3,10 H 17 M 3,15 H 17 M 7,3.3 V 6.7 M 13,8.3 V 11.7 M 9,13.3 V 16.7", pal.IconStroke),
-                label: $"控制中心与 {ProtocolRegistry.All.Length} 套协议",
-                hint: "双击",
+                label: Localizer.Tf("app.open_control_center_fmt", ProtocolRegistry.All.Length),
+                hint: Localizer.T("app.double_click"),
                 pal: pal,
                 enabled: true,
                 danger: false,
@@ -251,7 +251,7 @@ namespace VoltDock.UI
             var skinSection = new StackPanel { Margin = new Thickness(6, 3, 6, 4) };
             skinSection.Children.Add(new TextBlock
             {
-                Text = "界面皮肤",
+                Text = Localizer.T("app.skin"),
                 FontFamily = pal.UiFont,
                 FontSize = 10.5,
                 FontWeight = FontWeights.SemiBold,
@@ -260,9 +260,9 @@ namespace VoltDock.UI
             });
 
             var segGrid = new UniformGrid { Columns = 3 };
-            segGrid.Children.Add(BuildSkinPill(UiTheme.Obsidian, "暗夜", ThemePalette.Hex("#34D399"), pal));
-            segGrid.Children.Add(BuildSkinPill(UiTheme.Telemetry, "仪表", ThemePalette.Hex("#FF4F2B"), pal));
-            segGrid.Children.Add(BuildSkinPill(UiTheme.Studio, "白瓷", ThemePalette.Hex("#0284C7"), pal));
+            segGrid.Children.Add(BuildSkinPill(UiTheme.Obsidian, Localizer.T("app.skin_obsidian"), ThemePalette.Hex("#34D399"), pal));
+            segGrid.Children.Add(BuildSkinPill(UiTheme.Telemetry, Localizer.T("app.skin_telemetry"), ThemePalette.Hex("#FF4F2B"), pal));
+            segGrid.Children.Add(BuildSkinPill(UiTheme.Studio, Localizer.T("app.skin_studio"), ThemePalette.Hex("#0284C7"), pal));
 
             var segWrap = new Border
             {
@@ -281,7 +281,7 @@ namespace VoltDock.UI
             // 4. Refresh & Diagnostics
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 16,10 A 6,6 0 1 1 14.2,5.7 M 14.5,2.8 V 6.2 H 11.1", pal.IconStroke),
-                label: _refreshing ? "正在扫描外设..." : "立即刷新外设",
+                label: _refreshing ? Localizer.T("app.scanning_menu") : Localizer.T("app.refresh_now_menu"),
                 hint: "F5",
                 pal: pal,
                 enabled: !_refreshing,
@@ -290,7 +290,7 @@ namespace VoltDock.UI
 
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 5,2.5 H 12 L 15.5,6 V 17.5 H 5 Z M 12,2.5 V 6 H 15.5 M 7.5,10.5 H 13 M 7.5,13.5 H 11.5", pal.IconStroke),
-                label: "导出设备诊断报告",
+                label: Localizer.T("app.export_diag"),
                 hint: null,
                 pal: pal,
                 enabled: true,
@@ -303,7 +303,7 @@ namespace VoltDock.UI
             Brush dangerText = pal.IsDark ? ThemePalette.Solid("#FCA5A5") : ThemePalette.Solid("#DC2626");
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 10,3 V 10 M 6.2,5.3 A 6,6 0 1 0 13.8,5.3", dangerText),
-                label: "退出 VoltDock",
+                label: Localizer.T("app.exit"),
                 hint: null,
                 pal: pal,
                 enabled: true,

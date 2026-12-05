@@ -63,9 +63,9 @@
 
 ## 主な機能
 
-- **タスクバーへの自然な統合**：Win32 + UIAutomation で通知領域左側の空きスペースを自動検出し、Per-Monitor 高 DPI に対応。フォーカスを奪わず（`WS_EX_NOACTIVATE`）、フルスクリーン時は自動非表示。
-- **直感的な操作設計**：**シングルクリック**でコンパクトなクイックフライアウト表示、**ダブルクリック**でコントロールセンター起動（ピン留め管理・31 プロトコル一覧・テーマ＆ポーリング間隔設定）、**右クリック**でテーマ連動の丸角 WPF メニューを表示。
-- **安全な読み取り専用ポーリング＆ホットプラグ対応**：`WM_DEVICECHANGE` およびスリープ復帰を自動検知。未検証の書き込みパケットは一切送信せず、安全にバッテリー情報のみを取得します。
+- **タスクバー統合＆マルチモニター対応**：メイン・サブ画面のタスクバー（`Shell_SecondaryTrayWnd`）を自動検出し、**コンパクト表示**、**`-200px 〜 +200px` 水平微調整**、**フローティング時の自由ドラッグ保存**、Per-Monitor 高 DPI、フルスクリーン自動非表示に対応。
+- **高機能コントロールセンター・14 日履歴＆使い方ガイド**：**シングルクリック**（または任意の **350ms ホバー自動展開**）でクイック表示、**ダブルクリック**でコントロールセンターを起動。名前変更・アイコン切替・並び替え・非表示・24 時間休止キャッシュ・Xbox 重複統合・**24h/7d バッテリー推移グラフ＆残り時間予測**・**4 言語即時切替**・**GitHub 更新確認**・**ボタン一覧ヘルプ**を内蔵。
+- **テーマ連動通知＆安全な読み取り専用ポーリング**：ホットプラグやスリープ復帰を自動検知し、フォーカスを奪わない**低残量・満充電 (100%) トースト通知**（全画面通知抑制・サウンド設定付き）を提供。未検証の書き込みパケットは一切送信しません。
 
 ---
 
@@ -123,19 +123,20 @@
 
 [最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
-- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`**（約 67.6 MB・**推奨**）：インストール先がわずか 3 ファイルに収まる省容量インストーラー（ディスク使用量 約 76.5 MB、`.NET 10` ランタイム同梱・ショートカット・自動起動・アップグレード時の旧ファイル自動清掃対応）。
-- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`**（約 51.4 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
-- **`VoltDock-v2.2.1-win-x64-portable.exe`**（約 692 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
-- **`VoltDock-v2.2.1-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
+- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`**（約 67.7 MB・**推奨**）：インストール先がわずか 3 ファイルに収まる省容量インストーラー（ディスク使用量 約 76.6 MB、`.NET 10` ランタイム同梱・ショートカット・自動起動・アップグレード時の旧ファイル自動清掃対応）。
+- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`**（約 51.5 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
+- **`VoltDock-v2.3.0-win-x64-portable.exe`**（約 810 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
+- **`VoltDock-v2.3.0-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
 
 ### コマンドラインオプション
 
 ```powershell
 VoltDock.exe                        # 通常起動（タスクバー＆システムトレイ常駐）
-VoltDock.exe --demo                 # デモモード（仮想デバイス表示・レジストリ非変更）
+VoltDock.exe --demo                 # デモモード（仮想デバイス＆履歴グラフ表示）
 VoltDock.exe --demo --theme studio  # テーマ指定デモ（obsidian / telemetry / studio）
+VoltDock.exe --demo --lang ja       # 表示言語指定（auto / zh-cn / zh-tw / en / ja）
 VoltDock.exe --diagnose             # 接続機器をスキャンし VoltDock-Diagnostics.txt を出力
-VoltDock.exe --self-test            # 内蔵 31 プロトコル解析・ドッキング・テーマの自己診断を実行
+VoltDock.exe --self-test            # 内蔵 31 プロトコル・ドッキング・多言語・履歴の自己診断を実行
 ```
 
 ---
@@ -155,9 +156,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # Windows インストーラー作成（2 レイアウト・Inno Setup 6 が必要）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

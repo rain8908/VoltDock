@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -18,6 +19,7 @@ namespace VoltDock.UI
 
         private readonly bool _demoMode;
         private readonly Func<BatteryReading[]> _readingsProvider;
+        private readonly Func<BatteryReading, double?> _remainingHoursProvider;
         private readonly Action _onRefresh;
         private readonly Action _onOpenControlCenter;
 
@@ -30,17 +32,21 @@ namespace VoltDock.UI
         private int _intervalMinutes = 5;
 
         public event EventHandler? BoundsNeedReanchor;
+        public event EventHandler? PointerEntered;
+        public event EventHandler? PointerLeft;
 
         public IntPtr Handle => new WindowInteropHelper(this).Handle;
 
         public QuickFlyoutWindow(
             bool demoMode,
             Func<BatteryReading[]> readingsProvider,
+            Func<BatteryReading, double?> remainingHoursProvider,
             Action onRefresh,
             Action onOpenControlCenter)
         {
             _demoMode = demoMode;
             _readingsProvider = readingsProvider;
+            _remainingHoursProvider = remainingHoursProvider;
             _onRefresh = onRefresh;
             _onOpenControlCenter = onOpenControlCenter;
 
@@ -65,6 +71,9 @@ namespace VoltDock.UI
             };
 
             Content = _cardShell;
+
+            MouseEnter += (_, _) => PointerEntered?.Invoke(this, EventArgs.Empty);
+            MouseLeave += (_, _) => PointerLeft?.Invoke(this, EventArgs.Empty);
 
             Deactivated += (_, _) =>
             {
@@ -154,19 +163,20 @@ namespace VoltDock.UI
 
         private void BuildObsidianFlyout(ThemePalette pal, BatteryReading[] items)
         {
-            // Header
+            int onlineCount = items.Count(i => !i.IsOfflineCached);
+
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12) };
 
             var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(rightBtns, Dock.Right);
 
-            Button ctrlBtn = VectorVisuals.CreatePillButton("控制中心", pal, false, _onOpenControlCenter, 11.5, new Thickness(10, 4, 10, 4));
+            Button ctrlBtn = VectorVisuals.CreatePillButton(Localizer.T("app.control_center"), pal, false, _onOpenControlCenter, 11.5, new Thickness(10, 4, 10, 4));
             ctrlBtn.Margin = new Thickness(0, 0, 6, 0);
             rightBtns.Children.Add(ctrlBtn);
 
             Button refBtn = VectorVisuals.CreatePillButton(_refreshing ? "…" : "↻", pal, false, _onRefresh, 12.5, new Thickness(8, 3, 8, 4));
             refBtn.IsEnabled = !_refreshing;
-            refBtn.ToolTip = "立即刷新 (F5)";
+            refBtn.ToolTip = Localizer.T("app.refresh_tooltip");
             rightBtns.Children.Add(refBtn);
             header.Children.Add(rightBtns);
 
@@ -184,7 +194,7 @@ namespace VoltDock.UI
             });
             leftTitle.Children.Add(new TextBlock
             {
-                Text = _demoMode ? "外设电量 · 演示" : "外设电量",
+                Text = _demoMode ? $"{Localizer.T("flyout.studio_title")} · {Localizer.T("app.demo")}" : Localizer.T("flyout.studio_title"),
                 FontFamily = pal.UiFont,
                 FontSize = 14,
                 FontWeight = FontWeights.SemiBold,
@@ -200,7 +210,7 @@ namespace VoltDock.UI
                 VerticalAlignment = VerticalAlignment.Center,
                 Child = new TextBlock
                 {
-                    Text = $"{items.Length} 台在线",
+                    Text = Localizer.Tf("app.online_count_fmt", onlineCount),
                     FontFamily = pal.UiFont,
                     FontSize = 11,
                     Foreground = pal.TextSecondary
@@ -209,7 +219,6 @@ namespace VoltDock.UI
             header.Children.Add(leftTitle);
             _rootStack.Children.Add(header);
 
-            // Body
             if (items.Length == 0)
             {
                 _rootStack.Children.Add(BuildEmptyState(pal));
@@ -224,7 +233,6 @@ namespace VoltDock.UI
                 _rootStack.Children.Add(list);
             }
 
-            // Footer
             _rootStack.Children.Add(new Border
             {
                 Height = 1,
@@ -244,7 +252,7 @@ namespace VoltDock.UI
             footer.Children.Add(rightMeta);
             footer.Children.Add(new TextBlock
             {
-                Text = $"已内置 {ProtocolRegistry.All.Length} 套无线协议",
+                Text = Localizer.Tf("nav.protocols_fmt", ProtocolRegistry.All.Length),
                 FontFamily = pal.UiFont,
                 FontSize = 11,
                 Foreground = pal.TextMuted
@@ -252,14 +260,14 @@ namespace VoltDock.UI
             _rootStack.Children.Add(footer);
         }
 
-        private static UIElement BuildObsidianDeviceRow(BatteryReading r, ThemePalette pal, bool hasBottomMargin)
+        private UIElement BuildObsidianDeviceRow(BatteryReading r, ThemePalette pal, bool hasBottomMargin)
         {
             var grid = new Grid();
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
-            FrameworkElement icon = VectorVisuals.CreateDeviceIcon(r.Kind, 17, pal.IconStroke);
-            FrameworkElement ring = VectorVisuals.CreateBatteryRing(r.Percent, r.IsCharging, 44, 3.6, pal, icon);
+            FrameworkElement icon = VectorVisuals.CreateDeviceIcon(r.Kind, 17, r.IsOfflineCached ? pal.TextMuted : pal.IconStroke);
+            FrameworkElement ring = VectorVisuals.CreateBatteryRing(r.IsOfflineCached ? null : r.Percent, r.IsCharging, 44, 3.6, pal, icon);
             ring.Margin = new Thickness(0, 0, 12, 0);
             Grid.SetColumn(ring, 0);
             grid.Children.Add(ring);
@@ -273,7 +281,7 @@ namespace VoltDock.UI
                 FontFamily = pal.UiFont,
                 FontSize = 16,
                 FontWeight = FontWeights.Bold,
-                Foreground = pal.GetBatteryBrush(r.Percent, r.IsCharging),
+                Foreground = r.IsOfflineCached ? pal.TextMuted : pal.GetBatteryBrush(r.Percent, r.IsCharging),
                 Margin = new Thickness(8, 0, 0, 0),
                 VerticalAlignment = VerticalAlignment.Center
             };
@@ -303,9 +311,17 @@ namespace VoltDock.UI
             };
             DockPanel.SetDock(statusBlock, Dock.Right);
             bottomLine.Children.Add(statusBlock);
+
+            double? estHours = _remainingHoursProvider(r);
+            string sub = $"{r.Brand} · {r.LinkText}";
+            if (estHours.HasValue)
+            {
+                sub += " · " + Localizer.Tf("dev.est_remaining_fmt", Localizer.FormatDurationHours(estHours.Value));
+            }
+
             bottomLine.Children.Add(new TextBlock
             {
-                Text = $"{r.Brand} · {r.LinkText}",
+                Text = sub,
                 FontFamily = pal.UiFont,
                 FontSize = 11.5,
                 Foreground = pal.TextMuted,
@@ -324,19 +340,19 @@ namespace VoltDock.UI
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(12, 10, 12, 10),
                 Margin = new Thickness(0, 0, 0, hasBottomMargin ? 8 : 0),
+                Opacity = r.IsOfflineCached ? 0.65 : 1.0,
                 Child = grid
             };
         }
 
         private void BuildTelemetryFlyout(ThemePalette pal, BatteryReading[] items)
         {
-            // Industrial Header
             var header = new DockPanel { Margin = new Thickness(0, 0, 0, 10) };
 
             var rightBtns = new StackPanel { Orientation = Orientation.Horizontal };
             DockPanel.SetDock(rightBtns, Dock.Right);
 
-            Button consoleBtn = VectorVisuals.CreatePillButton("CONSOLE", pal, false, _onOpenControlCenter, 10.5, new Thickness(9, 4, 9, 4), useMono: true);
+            Button consoleBtn = VectorVisuals.CreatePillButton(Localizer.T("app.control_center"), pal, false, _onOpenControlCenter, 10.5, new Thickness(9, 4, 9, 4), useMono: true);
             consoleBtn.Margin = new Thickness(0, 0, 6, 0);
             rightBtns.Children.Add(consoleBtn);
 
@@ -363,7 +379,7 @@ namespace VoltDock.UI
             });
             brand.Children.Add(new TextBlock
             {
-                Text = _demoMode ? "VOLTDOCK // DEMO" : "VOLTDOCK // TELEMETRY",
+                Text = _demoMode ? $"VOLTDOCK // {Localizer.T("app.demo")}" : Localizer.T("flyout.telemetry_title"),
                 FontFamily = pal.MonoFont,
                 FontSize = 11.5,
                 FontWeight = FontWeights.Bold,
@@ -395,7 +411,7 @@ namespace VoltDock.UI
             var footer = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
             var rightMeta = new TextBlock
             {
-                Text = _refreshing ? "SCANNING..." : $"POLL: {_intervalMinutes}M · {(_lastRefresh.HasValue ? _lastRefresh.Value.ToString("HH:mm") : "SYNCED")}",
+                Text = FormatRefreshText(),
                 FontFamily = pal.MonoFont,
                 FontSize = 10.5,
                 Foreground = pal.TextMuted
@@ -404,7 +420,7 @@ namespace VoltDock.UI
             footer.Children.Add(rightMeta);
             footer.Children.Add(new TextBlock
             {
-                Text = $"ENGINES: {ProtocolRegistry.All.Length} ACTIVE",
+                Text = $"ENGINES: {ProtocolRegistry.All.Length}",
                 FontFamily = pal.MonoFont,
                 FontSize = 10.5,
                 Foreground = pal.TextMuted
@@ -412,12 +428,11 @@ namespace VoltDock.UI
             _rootStack.Children.Add(footer);
         }
 
-        private static UIElement BuildTelemetryCard(BatteryReading r, ThemePalette pal, bool hasBottomMargin)
+        private UIElement BuildTelemetryCard(BatteryReading r, ThemePalette pal, bool hasBottomMargin)
         {
             var stack = new StackPanel { Orientation = Orientation.Vertical };
 
             var top = new DockPanel { Margin = new Thickness(0, 0, 0, 9) };
-
             var rightMetric = new StackPanel
             {
                 Orientation = Orientation.Vertical,
@@ -426,6 +441,7 @@ namespace VoltDock.UI
             };
             DockPanel.SetDock(rightMetric, Dock.Right);
 
+            Brush metricBrush = r.IsOfflineCached ? pal.TextMuted : pal.GetBatteryBrush(r.Percent, r.IsCharging);
             var pctRow = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
             pctRow.Children.Add(new TextBlock
             {
@@ -433,7 +449,7 @@ namespace VoltDock.UI
                 FontFamily = pal.MonoFont,
                 FontSize = 20,
                 FontWeight = FontWeights.Bold,
-                Foreground = pal.GetBatteryBrush(r.Percent, r.IsCharging),
+                Foreground = metricBrush,
                 LineHeight = 20
             });
             pctRow.Children.Add(new TextBlock
@@ -442,7 +458,7 @@ namespace VoltDock.UI
                 FontFamily = pal.MonoFont,
                 FontSize = 11,
                 FontWeight = FontWeights.SemiBold,
-                Foreground = pal.GetBatteryBrush(r.Percent, r.IsCharging),
+                Foreground = metricBrush,
                 Opacity = 0.8,
                 VerticalAlignment = VerticalAlignment.Bottom,
                 Margin = new Thickness(2, 0, 0, 2)
@@ -475,10 +491,17 @@ namespace VoltDock.UI
                 BorderBrush = pal.CardBorder,
                 BorderThickness = new Thickness(1),
                 Margin = new Thickness(0, 0, 10, 0),
-                Child = VectorVisuals.CreateDeviceIcon(r.Kind, 15, pal.IconStroke)
+                Child = VectorVisuals.CreateDeviceIcon(r.Kind, 15, r.IsOfflineCached ? pal.TextMuted : pal.IconStroke)
             };
             Grid.SetColumn(iconBox, 0);
             leftInfo.Children.Add(iconBox);
+
+            double? estHours = _remainingHoursProvider(r);
+            string sub = $"{r.Brand.ToUpperInvariant()} · {r.LinkText}";
+            if (estHours.HasValue)
+            {
+                sub += " · " + Localizer.Tf("dev.est_remaining_fmt", Localizer.FormatDurationHours(estHours.Value));
+            }
 
             var titles = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
             titles.Children.Add(new TextBlock
@@ -492,7 +515,7 @@ namespace VoltDock.UI
             });
             titles.Children.Add(new TextBlock
             {
-                Text = $"{r.Brand.ToUpperInvariant()} · {r.LinkText}",
+                Text = sub,
                 FontFamily = pal.MonoFont,
                 FontSize = 10.5,
                 Foreground = pal.TextMuted,
@@ -504,7 +527,7 @@ namespace VoltDock.UI
             top.Children.Add(leftInfo);
 
             stack.Children.Add(top);
-            stack.Children.Add(VectorVisuals.CreateLedBar(r.Percent, r.IsCharging, 14, 8, pal));
+            stack.Children.Add(VectorVisuals.CreateLedBar(r.IsOfflineCached ? 0 : r.Percent, r.IsCharging, 14, 8, pal));
 
             return new Border
             {
@@ -514,13 +537,15 @@ namespace VoltDock.UI
                 BorderThickness = new Thickness(1),
                 Padding = new Thickness(12, 10, 12, 11),
                 Margin = new Thickness(0, 0, 0, hasBottomMargin ? 9 : 0),
+                Opacity = r.IsOfflineCached ? 0.62 : 1.0,
                 Child = stack
             };
         }
 
         private void BuildStudioFlyout(ThemePalette pal, BatteryReading[] items)
         {
-            // Clean Studio Header
+            int onlineCount = items.Count(i => !i.IsOfflineCached);
+
             var header = new DockPanel { Margin = new Thickness(2, 0, 2, 13) };
 
             var rightBtns = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
@@ -531,14 +556,14 @@ namespace VoltDock.UI
             refBtn.Margin = new Thickness(0, 0, 6, 0);
             rightBtns.Children.Add(refBtn);
 
-            Button ctrlBtn = VectorVisuals.CreatePillButton("控制中心", pal, true, _onOpenControlCenter, 11.5, new Thickness(12, 5, 12, 5), cornerRadius: 14);
+            Button ctrlBtn = VectorVisuals.CreatePillButton(Localizer.T("app.control_center"), pal, true, _onOpenControlCenter, 11.5, new Thickness(12, 5, 12, 5), cornerRadius: 14);
             rightBtns.Children.Add(ctrlBtn);
             header.Children.Add(rightBtns);
 
             var titles = new StackPanel();
             titles.Children.Add(new TextBlock
             {
-                Text = _demoMode ? "电池电量 · 演示" : "电池电量",
+                Text = _demoMode ? $"{Localizer.T("flyout.studio_title")} · {Localizer.T("app.demo")}" : Localizer.T("flyout.studio_title"),
                 FontFamily = pal.UiFont,
                 FontSize = 15,
                 FontWeight = FontWeights.Bold,
@@ -546,7 +571,7 @@ namespace VoltDock.UI
             });
             titles.Children.Add(new TextBlock
             {
-                Text = $"已连接 {items.Length} 台设备",
+                Text = Localizer.Tf("app.online_count_fmt", onlineCount),
                 FontFamily = pal.UiFont,
                 FontSize = 11.5,
                 Foreground = pal.TextMuted,
@@ -555,7 +580,6 @@ namespace VoltDock.UI
             header.Children.Add(titles);
             _rootStack.Children.Add(header);
 
-            // 2x2 Apple-style Circular Widget Grid
             if (items.Length == 0)
             {
                 _rootStack.Children.Add(BuildEmptyState(pal));
@@ -576,8 +600,8 @@ namespace VoltDock.UI
                         HorizontalAlignment = HorizontalAlignment.Stretch
                     };
 
-                    FrameworkElement icon = VectorVisuals.CreateDeviceIcon(r.Kind, 20, pal.IconStroke);
-                    FrameworkElement ring = VectorVisuals.CreateBatteryRing(r.Percent, r.IsCharging, 64, 5.4, pal, icon);
+                    FrameworkElement icon = VectorVisuals.CreateDeviceIcon(r.Kind, 20, r.IsOfflineCached ? pal.TextMuted : pal.IconStroke);
+                    FrameworkElement ring = VectorVisuals.CreateBatteryRing(r.IsOfflineCached ? null : r.Percent, r.IsCharging, 64, 5.4, pal, icon);
                     ring.HorizontalAlignment = HorizontalAlignment.Center;
                     tileStack.Children.Add(ring);
 
@@ -587,7 +611,7 @@ namespace VoltDock.UI
                         FontFamily = pal.UiFont,
                         FontSize = 17.5,
                         FontWeight = FontWeights.Bold,
-                        Foreground = pal.GetBatteryBrush(r.Percent, r.IsCharging),
+                        Foreground = r.IsOfflineCached ? pal.TextMuted : pal.GetBatteryBrush(r.Percent, r.IsCharging),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         Margin = new Thickness(0, 8, 0, 0)
                     });
@@ -604,9 +628,15 @@ namespace VoltDock.UI
                         Margin = new Thickness(0, 2, 0, 0)
                     });
 
+                    string subLine = r.IsOfflineCached
+                        ? r.StatusText
+                        : (_remainingHoursProvider(r) is double hrs
+                            ? Localizer.Tf("dev.est_remaining_fmt", Localizer.FormatDurationHours(hrs))
+                            : r.LinkText);
+
                     tileStack.Children.Add(new TextBlock
                     {
-                        Text = r.LinkText,
+                        Text = subLine,
                         FontFamily = pal.UiFont,
                         FontSize = 11,
                         Foreground = pal.TextMuted,
@@ -633,6 +663,7 @@ namespace VoltDock.UI
                         BorderThickness = new Thickness(1),
                         Padding = new Thickness(12, 13, 12, 12),
                         Margin = new Thickness(4),
+                        Opacity = r.IsOfflineCached ? 0.64 : 1.0,
                         Effect = tileShadow,
                         Child = tileStack
                     };
@@ -643,7 +674,6 @@ namespace VoltDock.UI
                 _rootStack.Children.Add(grid);
             }
 
-            // Footer
             var footer = new DockPanel { Margin = new Thickness(2, 11, 2, 0) };
             var rightMeta = new TextBlock
             {
@@ -656,7 +686,7 @@ namespace VoltDock.UI
             footer.Children.Add(rightMeta);
             footer.Children.Add(new TextBlock
             {
-                Text = $"{ProtocolRegistry.All.Length} 类协议就绪",
+                Text = Localizer.Tf("nav.protocols_fmt", ProtocolRegistry.All.Length),
                 FontFamily = pal.UiFont,
                 FontSize = 11,
                 Foreground = pal.TextMuted
@@ -675,7 +705,7 @@ namespace VoltDock.UI
 
             stack.Children.Add(new TextBlock
             {
-                Text = "暂未检测到无线外设",
+                Text = Localizer.T("flyout.empty_title"),
                 FontFamily = pal.UiFont,
                 FontSize = 13.5,
                 FontWeight = FontWeights.SemiBold,
@@ -684,7 +714,7 @@ namespace VoltDock.UI
             });
             stack.Children.Add(new TextBlock
             {
-                Text = "确认 2.4G 接收器已连接、外设已唤醒，或在控制中心开启本机电池",
+                Text = Localizer.T("flyout.empty_hint"),
                 FontFamily = pal.UiFont,
                 FontSize = 11.5,
                 Foreground = pal.TextMuted,
@@ -693,7 +723,7 @@ namespace VoltDock.UI
                 Margin = new Thickness(0, 6, 0, 12)
             });
 
-            Button scanBtn = VectorVisuals.CreatePillButton("立即扫描", pal, true, _onRefresh, 11.5, new Thickness(14, 5, 14, 5));
+            Button scanBtn = VectorVisuals.CreatePillButton(Localizer.T("app.refresh_now"), pal, true, _onRefresh, 11.5, new Thickness(14, 5, 14, 5));
             scanBtn.HorizontalAlignment = HorizontalAlignment.Center;
             stack.Children.Add(scanBtn);
 
@@ -710,31 +740,37 @@ namespace VoltDock.UI
 
         private static (string Text, Brush Color) DescribeStatus(BatteryReading r, ThemePalette pal, bool telemetryTag)
         {
+            if (r.IsOfflineCached)
+            {
+                return telemetryTag
+                    ? ("SLEEP", pal.TextMuted)
+                    : (r.StatusText, pal.TextMuted);
+            }
             if (r.IsCharging)
             {
                 return telemetryTag
                     ? ("CHRG", new SolidColorBrush(pal.ChargingColor))
-                    : ("⚡ 充电中", new SolidColorBrush(pal.ChargingColor));
+                    : ("⚡ " + Localizer.T("dev.charging"), new SolidColorBrush(pal.ChargingColor));
             }
             if (r.Percent.HasValue && r.Percent.Value <= ThemePalette.LowBatteryThreshold)
             {
                 return telemetryTag
                     ? ("LOW!", new SolidColorBrush(pal.LowColor))
-                    : ("低电量", new SolidColorBrush(pal.LowColor));
+                    : (Localizer.T("alert.low_title"), new SolidColorBrush(pal.LowColor));
             }
             return telemetryTag
                 ? ("OK", pal.TextMuted)
-                : ("正常", pal.TextMuted);
+                : (string.Empty, pal.TextMuted);
         }
 
         private string FormatRefreshText()
         {
             if (_refreshing)
             {
-                return "正在刷新外设...";
+                return Localizer.T("app.refreshing");
             }
-            string time = _lastRefresh.HasValue ? _lastRefresh.Value.ToString("HH:mm") : "刚刚";
-            return $"每 {_intervalMinutes} 分钟 · {time}";
+            string time = _lastRefresh.HasValue ? _lastRefresh.Value.ToString("HH:mm") : Localizer.T("time.just_now");
+            return Localizer.Tf("flyout.summary_hint_fmt", _intervalMinutes, time);
         }
     }
 }

@@ -71,7 +71,148 @@ namespace VoltDock.Services
                 }
             }
 
-            return combined.ToArray();
+            return DeduplicateReadings(combined).ToArray();
+        }
+
+        /// <summary>
+        /// Merges duplicate readings from overlapping channels — notably Xbox controllers
+        /// connected via Bluetooth where both Windows Bluetooth PnP (exact %) and XInput (4-step estimate) report simultaneously.
+        /// </summary>
+        public static List<BatteryReading> DeduplicateReadings(IList<BatteryReading> readings)
+        {
+            if (readings == null || readings.Count <= 1)
+            {
+                return readings != null ? new List<BatteryReading>(readings) : new List<BatteryReading>();
+            }
+
+            int exactBtXboxCount = readings.Count(r =>
+                r.Id.StartsWith("bluetooth:", StringComparison.OrdinalIgnoreCase)
+                && r.Percent.HasValue
+                && !r.IsEstimated
+                && (r.RawName.Contains("xbox", StringComparison.OrdinalIgnoreCase)
+                    || r.Name.Contains("xbox", StringComparison.OrdinalIgnoreCase)));
+
+            if (exactBtXboxCount <= 0)
+            {
+                return new List<BatteryReading>(readings);
+            }
+
+            var result = new List<BatteryReading>(readings.Count);
+            int suppressRemaining = exactBtXboxCount;
+            foreach (BatteryReading r in readings)
+            {
+                if (suppressRemaining > 0
+                    && r.Id.StartsWith("xbox:xinput:", StringComparison.OrdinalIgnoreCase)
+                    && r.IsEstimated)
+                {
+                    suppressRemaining--;
+                    DiagnosticsLog.Add($"Dedup: suppressed coarse {r.Id} ({r.DisplayPercent}) in favor of exact Bluetooth PnP Xbox reading.");
+                    continue;
+                }
+                result.Add(r);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// Applies per-device overrides (alias/icon/hidden), appends non-expired offline sleep caches,
+        /// and sorts devices by pinned priority + user custom order.
+        /// </summary>
+        public static BatteryReading[] MergeWithPreferences(
+            BatteryReading[] liveReadings,
+            AppPreferences prefs,
+            out BatteryReading[] hiddenDevices,
+            DateTime? nowUtc = null)
+        {
+            DateTime now = nowUtc ?? DateTime.UtcNow;
+            var deduped = DeduplicateReadings(liveReadings);
+            var combined = new List<BatteryReading>(deduped.Count + prefs.OfflineCache.Count);
+            var liveIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (BatteryReading r in deduped)
+            {
+                if (string.IsNullOrWhiteSpace(r.Id)) continue;
+                liveIds.Add(r.Id);
+                DeviceOverride? ov = prefs.GetDeviceOverride(r.Id);
+                combined.Add(ov != null ? r.WithOverrides(ov.Alias, ov.KindOverride) : r);
+            }
+
+            if (prefs.OfflineCacheHours > 0)
+            {
+                foreach (CachedDeviceSnapshot snap in prefs.OfflineCache.Values)
+                {
+                    if (string.IsNullOrWhiteSpace(snap.Id) || liveIds.Contains(snap.Id))
+                    {
+                        continue;
+                    }
+                    double ageHours = (now - snap.LastSeenUtc).TotalHours;
+                    if (ageHours < 0 || ageHours > prefs.OfflineCacheHours)
+                    {
+                        continue;
+                    }
+
+                    DeviceOverride? ov = prefs.GetDeviceOverride(snap.Id);
+                    string offlineStatus = Localizer.Tf("dev.offline_last_fmt", Localizer.FormatRelativeAge(snap.LastSeenUtc, now));
+                    combined.Add(BatteryReading.CreateOfflineCached(
+                        id: snap.Id,
+                        rawName: snap.RawName,
+                        alias: ov?.Alias,
+                        brand: snap.Brand,
+                        protocolName: snap.ProtocolName,
+                        rawKind: snap.RawKind,
+                        kindOverride: ov?.KindOverride,
+                        percent: snap.Percent,
+                        isEstimated: snap.IsEstimated,
+                        linkText: snap.LinkText,
+                        lastSeenUtc: snap.LastSeenUtc,
+                        offlineStatusText: offlineStatus));
+                }
+            }
+
+            var visible = new List<BatteryReading>(combined.Count);
+            var hidden = new List<BatteryReading>();
+            foreach (BatteryReading item in combined)
+            {
+                if (prefs.IsHidden(item.Id))
+                {
+                    hidden.Add(item);
+                }
+                else
+                {
+                    visible.Add(item);
+                }
+            }
+
+            var orderIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < prefs.DeviceOrder.Count; i++)
+            {
+                if (!orderIndex.ContainsKey(prefs.DeviceOrder[i]))
+                {
+                    orderIndex[prefs.DeviceOrder[i]] = i;
+                }
+            }
+
+            var pinIndex = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < prefs.PinnedDeviceIds.Count; i++)
+            {
+                if (!pinIndex.ContainsKey(prefs.PinnedDeviceIds[i]))
+                {
+                    pinIndex[prefs.PinnedDeviceIds[i]] = i;
+                }
+            }
+
+            var sorted = visible
+                .Select((r, originalIdx) => (Reading: r, OriginalIdx: originalIdx))
+                .OrderBy(x => pinIndex.ContainsKey(x.Reading.Id) ? 0 : 1)
+                .ThenBy(x => orderIndex.TryGetValue(x.Reading.Id, out int oi) ? oi : int.MaxValue)
+                .ThenBy(x => pinIndex.TryGetValue(x.Reading.Id, out int pi) ? pi : int.MaxValue)
+                .ThenBy(x => x.Reading.IsOfflineCached ? 1 : 0)
+                .ThenBy(x => x.OriginalIdx)
+                .Select(x => x.Reading)
+                .ToArray();
+
+            hiddenDevices = hidden.ToArray();
+            return sorted;
         }
 
         public static BatteryReading[] SelectSummary(BatteryReading[] available, IReadOnlyList<string> pinnedIds, int limit)

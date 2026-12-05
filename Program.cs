@@ -47,11 +47,13 @@ namespace VoltDock
 
             bool demoMode = args.Contains("--demo", StringComparer.OrdinalIgnoreCase);
             UiTheme? overrideTheme = ParseThemeArg(args);
+            AppLanguage? overrideLang = ParseLangArg(args);
+            Localizer.SetLanguage(overrideLang ?? AppLanguage.Auto);
 
             using var singleInstance = new Mutex(initiallyOwned: true, @"Local\VoltDock_SingleInstance", out bool isFirst);
             if (!isFirst && !demoMode)
             {
-                WinForms.MessageBox.Show("VoltDock 已在运行中，请查看右下角任务栏或系统托盘图标。", "VoltDock 外设电量坞");
+                WinForms.MessageBox.Show(Localizer.T("app.already_running"), Localizer.T("app.title"));
                 return 0;
             }
 
@@ -79,7 +81,7 @@ namespace VoltDock
                 }
             };
 
-            using var controller = new VoltDockApplication(wpfApp, demoMode, overrideTheme);
+            using var controller = new VoltDockApplication(wpfApp, demoMode, overrideTheme, overrideLang);
             wpfApp.Startup += (_, _) => controller.Start();
             wpfApp.Run();
             return 0;
@@ -94,6 +96,27 @@ namespace VoltDock
                     && Enum.IsDefined(typeof(UiTheme), parsed))
                 {
                     return parsed;
+                }
+            }
+            return null;
+        }
+
+        private static AppLanguage? ParseLangArg(string[] args)
+        {
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], "--lang", StringComparison.OrdinalIgnoreCase))
+                {
+                    string v = args[i + 1].Trim().ToLowerInvariant();
+                    return v switch
+                    {
+                        "zh-cn" or "zhcn" => AppLanguage.ZhCn,
+                        "zh-tw" or "zhtw" => AppLanguage.ZhTw,
+                        "en" or "en-us" => AppLanguage.En,
+                        "ja" or "jp" or "ja-jp" => AppLanguage.Ja,
+                        "auto" => AppLanguage.Auto,
+                        _ => null
+                    };
                 }
             }
             return null;
