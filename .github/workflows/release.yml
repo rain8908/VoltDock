@@ -23,37 +23,59 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Resolve version tag
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.ref }}" -like "refs/tags/*") {
+            $tag = "${{ github.ref_name }}"
+          } else {
+            [xml]$proj = Get-Content VoltDock.csproj
+            $v = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
+            $tag = if ($v.StartsWith("v")) { $v } else { "v$v" }
+          }
+          "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release version: $tag"
+
       - name: Build Release
         run: dotnet build -c Release --nologo
 
       - name: Publish portable win-x64 EXE (framework-dependent)
+        shell: pwsh
         run: |
+          $v = "${{ steps.ver.outputs.version }}"
           dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
-          Copy-Item dist/portable/VoltDock.exe dist/VoltDock-win-x64-portable.exe
+          Copy-Item dist/portable/VoltDock.exe "dist/VoltDock-$v-win-x64-portable.exe"
 
       - name: Publish standalone win-x64 EXE (self-contained)
+        shell: pwsh
         run: |
+          $v = "${{ steps.ver.outputs.version }}"
           dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
-          Copy-Item dist/standalone/VoltDock.exe dist/VoltDock-win-x64-standalone.exe
+          Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-standalone.exe"
 
       - name: Run built-in self-test on both binaries
+        shell: pwsh
         run: |
-          .\dist\VoltDock-win-x64-portable.exe --self-test
-          .\dist\VoltDock-win-x64-standalone.exe --self-test
+          $v = "${{ steps.ver.outputs.version }}"
+          & ".\dist\VoltDock-$v-win-x64-portable.exe" --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ".\dist\VoltDock-$v-win-x64-standalone.exe" --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Upload portable & standalone artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: VoltDock-win-x64
+          name: VoltDock-${{ steps.ver.outputs.version }}-win-x64
           path: |
-            dist/VoltDock-win-x64-portable.exe
-            dist/VoltDock-win-x64-standalone.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
 
       - name: Publish GitHub Release on Tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/VoltDock-win-x64-portable.exe
-            dist/VoltDock-win-x64-standalone.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
           generate_release_notes: true

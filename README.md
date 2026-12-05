@@ -74,9 +74,9 @@
 
 ## 下载与命令行参数
 
-前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载对应单文件版本：
-- **`VoltDock-win-x64-portable.exe`**（轻量便携版，约 600 KB）：需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-win-x64-standalone.exe`**（免装运行时独立版，内置完整 .NET 10 运行时）：下载后在任意 Windows 10/11 电脑双击即用。
+前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载对应单文件版本（文件名自动携带版本号 `vX.Y.Z`）：
+- **`VoltDock-v2.2.0-win-x64-portable.exe`**（轻量便携版，约 692 KB）：需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（免装运行时独立版，内置完整 .NET 10 运行时）：下载后在任意 Windows 10/11 电脑双击即用。
 
 常用命令行参数：
 - `VoltDock.exe`：正常后台运行并驻留任务栏/托盘。
