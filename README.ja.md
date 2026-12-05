@@ -32,9 +32,9 @@
 
 **VoltDock** は、**.NET 10 LTS + WPF** で構築された外部 NuGet 依存ゼロの軽量 Windows 10/11 タスクバー常駐型ワイヤレス周辺機器バッテリーモニターです（`Major RollForward` 有効化により `.NET 11+` にも対応）。ゲームやアプリのフォーカスを奪わずにシステムトレイ左横へ自然にドッキングし、ネイティブ Win32 HID / PnP / XInput / シリアル API 経由でワイヤレスマウス・キーボード・ヘッドセット・ゲームパッド・Bluetooth 機器・USB UPS のバッテリー残量をリアルタイム監視できます。
 
-| プロトコル対応数 | ライブテーマ | 外部 NuGet 依存 | シングルファイル配布サイズ |
+| プロトコル対応数 | ライブテーマ | 外部 NuGet 依存 | 配布パッケージ |
 | :---: | :---: | :---: | :---: |
-| **30 モジュール**（60+ ブランド） | **3 種類の即時切替テーマ** | **0**（純 Win32 + WPF） | **約 692 KB** ポータブル / **約 72 MB** スタンドアロン |
+| **30 モジュール**（60+ ブランド） | **3 種類の即時切替テーマ** | **0**（純 Win32 + WPF） | **約 51 MB** インストーラー / **約 692 KB** ポータブル |
 
 > [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）にインスパイアされて設計・開発されました。
 
@@ -120,10 +120,11 @@
 
 ## クイックスタート
 
-[最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてシングルファイル EXE をダウンロードしてください（ファイル名には常にバージョン `vX.Y.Z` が含まれます）：
+[最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
+- **`VoltDock-v2.2.0-win-x64-setup.exe`**（約 51.4 MB・**推奨**）：`.NET 10` ランタイム同梱の標準 Windows インストーラー。スタートメニュー／デスクトップショートカット、自動起動設定、上書きアップグレード時の自動終了、Windows 設定からのクリーンアンインストールに対応。
 - **`VoltDock-v2.2.0-win-x64-portable.exe`**（約 692 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：`.NET 10` ランタイム同梱スタンドアロン版。Windows 10/11 環境でダブルクリックするだけですぐ動作します。
+- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
 
 ### コマンドラインオプション
 
@@ -150,6 +151,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 # スタンドアロン単一 EXE 発行（ランタイム同梱）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
+
+# Windows インストーラー作成（Inno Setup 6 が必要）
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
+iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

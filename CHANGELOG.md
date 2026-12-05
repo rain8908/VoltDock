@@ -16,7 +16,8 @@ All notable changes to **VoltDock** are documented in this file.
   - **HyperX**: added Cloud Alpha Wireless, Cloud Flight, Cloud Flight S, and Cloud Stinger 2 Wireless.
   - **Sony**: added INZONE Buds (L/R/Case), INZONE H9 II, and PULSE 3D / Gold / Platinum.
   - **Standard HID & Bluetooth**: added USB UPS recognition (APC / CyberPower / Santak) and expanded domestic peripheral icon classification.
-- **Versioned release binary naming**: release binaries automatically carry the version tag (`VoltDock-vX.Y.Z-win-x64-portable.exe` and `VoltDock-vX.Y.Z-win-x64-standalone.exe`).
+- **Windows Installer (`installer/VoltDock.iss`)**: Added Inno Setup 6 installer (`VoltDock-vX.Y.Z-win-x64-setup.exe`, ~51.4 MB) with Simplified Chinese / English / Japanese wizard UI, per-user non-UAC default install, Start Menu/Desktop shortcuts, synced Launch-at-Login task, seamless auto-close on upgrade, and clean Windows uninstall.
+- **Versioned release binary naming & `SHA256SUMS.txt`**: release binaries automatically carry the version tag (`setup.exe`, `portable.exe`, `standalone.exe`) with SHA-256 checksums.
 - **Multilingual documentation**: added English (`README.md`), Simplified Chinese (`README.zh-CN.md`), Traditional Chinese (`README.zh-TW.md`), and Japanese (`README.ja.md`) documentation plus multilingual Release notes.
 
 ### Changed

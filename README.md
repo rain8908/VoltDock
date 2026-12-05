@@ -32,9 +32,9 @@
 
 **VoltDock** is a zero-dependency, hardware-accelerated WPF taskbar battery monitor for Windows 10/11 built on **.NET 10 LTS** (with `Major RollForward` for `.NET 11+`). It docks seamlessly beside your Windows system tray without stealing focus, talks directly to wireless mice, keyboards, headsets, gamepads, Bluetooth devices, and USB UPS units over native Win32 HID/PnP/XInput/Serial APIs, and switches cleanly between three live desktop skins.
 
-| Protocol Coverage | Live Desktop Themes | External NuGet Deps | Single-File Distribution |
+| Protocol Coverage | Live Desktop Themes | External NuGet Deps | Distribution |
 | :---: | :---: | :---: | :---: |
-| **30 Modular Engines** (60+ brands) | **3 Instant Skins** (Dark / Telemetry / Light) | **0** (Pure Win32 + WPF) | **~692 KB** Portable / **~72 MB** Standalone |
+| **30 Modular Engines** (60+ brands) | **3 Instant Skins** (Dark / Telemetry / Light) | **0** (Pure Win32 + WPF) | **~51 MB** Installer / **~692 KB** Portable |
 
 > Inspired by [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor) (BatteryBar Device Edition).
 
@@ -120,10 +120,11 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 ## Quick Start
 
-Download the single-file executable from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z`):
+Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
+- **`VoltDock-v2.2.0-win-x64-setup.exe`** (~51.4 MB, **Recommended**): Standard Windows installer with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, seamless in-place upgrades, and clean Windows uninstall.
 - **`VoltDock-v2.2.0-win-x64-portable.exe`** (~692 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`** (~72.3 MB): Self-contained single-file EXE with bundled `.NET 10` runtime — double-click and run on any Windows 10/11 PC.
+- **`VoltDock-v2.2.0-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
 
 ### Command-Line Flags
 
@@ -150,6 +151,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 # Standalone self-contained single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
+
+# Windows Installer (requires Inno Setup 6)
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
+iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

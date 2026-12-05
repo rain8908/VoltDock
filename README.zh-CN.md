@@ -32,9 +32,9 @@
 
 **VoltDock（外设电量坞）** 是一款基于 **.NET 10 LTS + WPF** 打造的零外部依赖 Windows 10/11 任务栏无线外设电量监测工具（已开启 `Major RollForward`，前向兼容 `.NET 11+`）。它无感嵌入系统托盘左侧且绝不抢占游戏焦点，通过原生 Win32 HID / PnP / XInput / 串口直连读取无线鼠标、键盘、耳机、手柄、蓝牙设备与 USB UPS 电量，并内置三套可一键实时切换的桌面皮肤。
 
-| 协议覆盖能力 | 实时桌面皮肤 | 第三方 NuGet 依赖 | 单文件发布体积 |
+| 协议覆盖能力 | 实时桌面皮肤 | 第三方 NuGet 依赖 | 发布形态 |
 | :---: | :---: | :---: | :---: |
-| **30 套模块化引擎**（60+ 品牌） | **3 套实时皮肤**（暗夜 / 仪表 / 白瓷） | **0**（纯原生 Win32 + WPF） | **约 692 KB** 便携版 / **约 72 MB** 独立版 |
+| **30 套模块化引擎**（60+ 品牌） | **3 套实时皮肤**（暗夜 / 仪表 / 白瓷） | **0**（纯原生 Win32 + WPF） | **约 51 MB** 安装包 / **约 692 KB** 便携版 |
 
 > 灵感来源于 [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）。
 
@@ -120,10 +120,11 @@
 
 ## 快速开始
 
-前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载对应单文件版本（文件名自动携带版本号 `vX.Y.Z`）：
+前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载（文件名自动携带版本号 `vX.Y.Z` 并附 `SHA256SUMS.txt`）：
 
+- **`VoltDock-v2.2.0-win-x64-setup.exe`**（约 51.4 MB，**推荐**）：标准 Windows 安装包，内置 `.NET 10` 运行时，支持中/英/日安装向导、免 UAC 用户级安装、桌面/开始菜单快捷方式、开机自启勾选、覆盖升级自动关闭旧进程与系统标准卸载。
 - **`VoltDock-v2.2.0-win-x64-portable.exe`**（约 692 KB）：轻量便携单文件版，需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（约 72.3 MB）：免装运行时独立单文件版，内置完整 `.NET 10` 运行时，Windows 10/11 双击即用。
+- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（约 72.3 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时，双击即用。
 
 ### 常用命令行参数
 
@@ -150,6 +151,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 
 # 打包免装运行时独立单文件版
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
+
+# 打包 Windows 标准安装包（需 Inno Setup 6）
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
+iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

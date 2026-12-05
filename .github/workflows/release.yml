@@ -29,13 +29,15 @@ jobs:
         run: |
           if ("${{ github.ref }}" -like "refs/tags/*") {
             $tag = "${{ github.ref_name }}"
+            $num = $tag.TrimStart("v")
           } else {
             [xml]$proj = Get-Content VoltDock.csproj
-            $v = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim()
-            $tag = if ($v.StartsWith("v")) { $v } else { "v$v" }
+            $num = ($proj.Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1).Trim().TrimStart("v")
+            $tag = "v$num"
           }
           "version=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Resolved release version: $tag"
+          "numeric=$num" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Resolved release version: $tag (numeric=$num)"
 
       - name: Build Release
         run: dotnet build -c Release --nologo
@@ -54,7 +56,25 @@ jobs:
           dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
           Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-standalone.exe"
 
-      - name: Run built-in self-test on both binaries
+      - name: Build Windows Installer (Inno Setup 6)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $num = "${{ steps.ver.outputs.numeric }}"
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe",
+            "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc /Qp "/DMyAppVersion=$num" "/DMyAppTag=$v" "/DSourceDir=..\dist\installer-payload" installer\VoltDock.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Run built-in self-test on binaries
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
@@ -62,12 +82,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & ".\dist\VoltDock-$v-win-x64-standalone.exe" --self-test
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & ".\dist\installer-payload\VoltDock.exe" --self-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $files = @(
+            "VoltDock-$v-win-x64-setup.exe",
             "VoltDock-$v-win-x64-portable.exe",
             "VoltDock-$v-win-x64-standalone.exe"
           )
@@ -78,11 +101,12 @@ jobs:
           [IO.File]::WriteAllLines((Join-Path (Get-Location) 'dist/SHA256SUMS.txt'), $lines, [Text.UTF8Encoding]::new($false))
           Get-Content dist/SHA256SUMS.txt
 
-      - name: Upload portable & standalone artifacts
+      - name: Upload installer, portable & standalone artifacts
         uses: actions/upload-artifact@v4
         with:
           name: VoltDock-${{ steps.ver.outputs.version }}-win-x64
           path: |
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
             dist/SHA256SUMS.txt
@@ -103,8 +127,9 @@ jobs:
               '',
               '| File | Description | Requirement |',
               '| :--- | :--- | :--- |',
+              "| ``VoltDock-$v-win-x64-setup.exe`` | Windows installer wizard (recommended, bundled runtime) | Windows 10 / 11 x64 |",
               "| ``VoltDock-$v-win-x64-portable.exe`` | Lightweight single-file portable build | [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |",
-              "| ``VoltDock-$v-win-x64-standalone.exe`` | Self-contained single-file build | Windows 10 / 11 x64 (zero runtime install) |",
+              "| ``VoltDock-$v-win-x64-standalone.exe`` | Zero-install self-contained single-file build | Windows 10 / 11 x64 |",
               '| `SHA256SUMS.txt` | SHA-256 checksums for release binaries | `Get-FileHash <file> -Algorithm SHA256` |',
               '',
               '---',
@@ -121,6 +146,7 @@ jobs:
           name: ${{ steps.ver.outputs.version }}
           body_path: dist/release-body.md
           files: |
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
             dist/SHA256SUMS.txt
