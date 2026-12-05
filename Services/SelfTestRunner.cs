@@ -165,6 +165,17 @@ namespace VoltDock.Services
             Check("TaskbarDock gap calculation", TaskbarDockLocator.ComputeDockPosition(band, tray, occupied, new Size(146, 30), 7) == new Point(1559, 1045));
             Check("TaskbarDock tight reject", !TaskbarDockLocator.ComputeDockPosition(band, tray, new[] { new Rectangle(880, 1040, 700, 40), tray }, new Size(146, 30), 7).HasValue);
 
+            // Windows 10 right-side widget / DeskBand expansion tests
+            var win10Band = new Rectangle(0, 860, 1600, 40);
+            var win10Tray = new Rectangle(1410, 860, 190, 40);
+            var win10Weather = new Rectangle(1280, 860, 126, 40); // DynamicContent2 News & Interests
+            var win10DeskBand = new Rectangle(1170, 860, 104, 40); // ReBar toolbar / TrafficMonitor
+            var win10CenterApp = new Rectangle(820, 860, 180, 40); // Unrelated far-away app
+            Rectangle expandedTray = TaskbarDockLocator.ExpandTrayWithRightWidgets(win10Band, win10Tray, new[] { win10Weather, win10DeskBand, win10CenterApp }, snapGapPx: 36);
+            Check("Win10 tray absorbs weather + DeskBand only", expandedTray.Left == 1170 && expandedTray.Right == 1600);
+            Point? win10Pos = TaskbarDockLocator.ComputeDockPosition(win10Band, expandedTray, new[] { new Rectangle(0, 860, 720, 40), win10Weather, win10DeskBand, win10Tray }, new Size(90, 30), 7);
+            Check("Win10 dock sits cleanly left of DeskBand", win10Pos == new Point(1073, 865));
+
             var r1 = new BatteryReading("a", "A", "B", "P", DeviceKind.Mouse, 10, false, false, "", "");
             var r2 = new BatteryReading("b", "B", "B", "P", DeviceKind.Mouse, 20, false, false, "", "");
             var r3 = new BatteryReading("c", "C", "B", "P", DeviceKind.Mouse, null, false, false, "", "");
@@ -199,7 +210,26 @@ namespace VoltDock.Services
             Check("Preferences theme switching", demoPrefs.Theme == UiTheme.Telemetry);
 
             // 17. Protocol registry & v2.2 domestic + global protocol parser tests
-            Check("30 protocols registered", ProtocolRegistry.All.Length == 30);
+            Check("31 protocols registered", ProtocolRegistry.All.Length == 31);
+            Check("Bluetooth AUSDOM & MD190L kind inference",
+                BluetoothPnpProtocol.InferDeviceKind("AUSDOM 98Pro") == DeviceKind.Keyboard
+                && BluetoothPnpProtocol.InferDeviceKind("B.O.W MD190L") == DeviceKind.Mouse);
+
+            // RongYuan / AUSDOM / Akko / MonsGeek (VID 3151)
+            byte[] ryF7Req = RongYuanProtocol.BuildFeatureRequest(0xF7);
+            Check("RongYuan 0xF7 Bit7 checksum", ryF7Req.Length == 65 && ryF7Req[0] == 0x00 && ryF7Req[1] == 0xF7 && ryF7Req[8] == 0x08);
+            byte[] ry82Req = RongYuanProtocol.BuildFeatureRequest(0x82);
+            Check("RongYuan 0x82 Bit7 checksum", ry82Req.Length == 65 && ry82Req[1] == 0x82 && ry82Req[8] == 0x7D);
+            byte[] ryF7Resp = new byte[65]; ryF7Resp[0] = 0x00; ryF7Resp[1] = 0x00; ryF7Resp[2] = 86;
+            var ryOk = RongYuanProtocol.ParseDongleF7Reply(ryF7Resp, ryF7Resp.Length);
+            Check("RongYuan 0xF7 86%", ryOk.HasValue && ryOk.Value.Percent == 86 && !ryOk.Value.IsCharging);
+            ryF7Resp[1] = 0xAA;
+            Check("RongYuan 0xF7 busy reject", !RongYuanProtocol.ParseDongleF7Reply(ryF7Resp, ryF7Resp.Length).HasValue);
+            Check("RongYuan 0xF7 echo reject", !RongYuanProtocol.ParseDongleF7Reply(ryF7Req, ryF7Req.Length).HasValue);
+            byte[] ry82Resp = new byte[65]; ry82Resp[0] = 0x00; ry82Resp[1] = 0x82; ry82Resp[2] = 74; ry82Resp[3] = 1;
+            var ryW = RongYuanProtocol.ParseWired82Reply(ry82Resp, ry82Resp.Length);
+            Check("RongYuan 0x82 wired 74% charging", ryW.HasValue && ryW.Value.Percent == 74 && ryW.Value.IsCharging);
+            Check("RongYuan 0x82 echo reject", !RongYuanProtocol.ParseWired82Reply(ry82Req, ry82Req.Length).HasValue);
 
             // Flydigi (Vader 4/5 Pro & Apex 6)
             byte[] fdVader = { 0x00, 0x5A, 0xA5, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0x14 };

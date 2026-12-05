@@ -2,6 +2,20 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.2.1] — 2026-12-05
+
+### Added
+- **RongYuan / YZW (`VID 3151`) wireless & wired keyboard protocol (`Protocols/RongYuanProtocol.cs`)** — brings total built-in protocol engines to **31**, verified on real hardware with **AUSDOM 98Pro (`3151:4021`)** and compatible Akko / MonsGeek `VID 3151` devices over `0xFFFF:0x0002` Feature reports (excluding `502A` / `0xFF01` DFU).
+- **Enhanced read-only diagnostics (`Services/DiagnosticsLog.cs`)**: added `[Taskbar Layout]`, `[HID Inventory]` (with `UsagePage`, `in/out/feat`, and vendor/battery Report IDs), and `[Bluetooth PnP Inventory]` sections.
+- **Dual clean Windows installers (`installer/VoltDock.iss`)**: unified Inno Setup 6 script producing both `setup-singlefile.exe` (3-file directory) and `setup-appdir.exe` (`app\` subfolder) with exact-manifest silent upgrade cleanup.
+
+### Fixed
+- **Windows 10 taskbar docking overlap (`Native/TaskbarDockLocator.cs`, `app.manifest`, `VoltDockApplication.cs`)**: enumerated visible non-container `Shell_TrayWnd` / `ReBarWindow32` child windows so VoltDock cleanly avoids Win10 Language Bar (`CiceroUIWndFrame`), News & Interests (`DynamicContent2`), People, and third-party DeskBands, with `PerMonitorV2` manifest alignment.
+- **Virtual HID string truncation (`Native/HidNative.cs`)**: cut HID manufacturer/product strings at the first NUL byte (`IndexOf('\0')`) instead of `TrimEnd('\0')`.
+- **Bluetooth icon keywords (`Protocols/BluetoothPnpProtocol.cs`)**: added `ausdom` / `hola` / `阿斯盾` and `md190` device-kind keywords.
+
+---
+
 ## [v2.2.0] — 2026-12-05
 
 ### Added

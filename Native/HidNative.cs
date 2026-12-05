@@ -169,9 +169,22 @@ namespace VoltDock.Native
 
         internal static bool HasReportId(SafeFileHandle handle, int reportType, byte reportId)
         {
+            byte[] ids = ListReportIds(handle, reportType);
+            for (int i = 0; i < ids.Length; i++)
+            {
+                if (ids[i] == reportId)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        internal static byte[] ListReportIds(SafeFileHandle handle, int reportType)
+        {
             if (handle.IsInvalid || !HidD_GetPreparsedData(handle, out IntPtr preparsed))
             {
-                return false;
+                return Array.Empty<byte>();
             }
 
             IntPtr capsBuf = Marshal.AllocHGlobal(64);
@@ -179,7 +192,7 @@ namespace VoltDock.Native
             {
                 if (HidP_GetCaps(preparsed, capsBuf) != HidpStatusSuccess)
                 {
-                    return false;
+                    return Array.Empty<byte>();
                 }
 
                 int baseOffset = reportType switch
@@ -189,6 +202,7 @@ namespace VoltDock.Native
                     _ => 58
                 };
 
+                var ids = new SortedSet<byte>();
                 for (int kind = 0; kind < 2; kind++)
                 {
                     ushort count = (ushort)Marshal.ReadInt16(capsBuf, baseOffset + kind * 2);
@@ -209,10 +223,7 @@ namespace VoltDock.Native
                         }
                         for (int i = 0; i < count; i++)
                         {
-                            if (Marshal.ReadByte(itemBuf, i * 72 + 2) == reportId)
-                            {
-                                return true;
-                            }
+                            ids.Add(Marshal.ReadByte(itemBuf, i * 72 + 2));
                         }
                     }
                     finally
@@ -220,7 +231,15 @@ namespace VoltDock.Native
                         Marshal.FreeHGlobal(itemBuf);
                     }
                 }
-                return false;
+
+                if (ids.Count == 0)
+                {
+                    return Array.Empty<byte>();
+                }
+
+                byte[] result = new byte[ids.Count];
+                ids.CopyTo(result);
+                return result;
             }
             finally
             {
@@ -270,17 +289,29 @@ namespace VoltDock.Native
 
         internal static string? ReadProductName(string path)
         {
+            return ReadUnicodeHidString(path, HidD_GetProductString);
+        }
+
+        internal static string? ReadManufacturerName(string path)
+        {
+            return ReadUnicodeHidString(path, HidD_GetManufacturerString);
+        }
+
+        private static string? ReadUnicodeHidString(string path, Func<SafeFileHandle, byte[], int, bool> reader)
+        {
             using SafeFileHandle handle = Open(path, overlapped: false, metadataOnly: true);
             if (handle.IsInvalid)
             {
                 return null;
             }
             byte[] buf = new byte[512];
-            if (!HidD_GetProductString(handle, buf, buf.Length))
+            if (!reader(handle, buf, buf.Length))
             {
                 return null;
             }
-            string name = Encoding.Unicode.GetString(buf).TrimEnd('\0').Trim();
+            string raw = Encoding.Unicode.GetString(buf);
+            int nul = raw.IndexOf('\0');
+            string name = (nul >= 0 ? raw.Substring(0, nul) : raw).Trim();
             return name.Length == 0 ? null : name;
         }
 
@@ -437,6 +468,10 @@ namespace VoltDock.Native
         [DllImport("hid.dll")]
         [return: MarshalAs(UnmanagedType.U1)]
         private static extern bool HidD_GetProductString(SafeFileHandle handle, [Out] byte[] buffer, int bufferLength);
+
+        [DllImport("hid.dll")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        private static extern bool HidD_GetManufacturerString(SafeFileHandle handle, [Out] byte[] buffer, int bufferLength);
 
         [DllImport("hid.dll")]
         private static extern int HidP_GetSpecificValueCaps(int reportType, ushort usagePage, ushort linkCollection, ushort usage, [Out] HidpValueCaps[] valueCaps, ref ushort valueCapsLength, IntPtr preparsedData);

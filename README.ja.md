@@ -4,13 +4,13 @@
 
 <h1>VoltDock</h1>
 
-<p><strong>30 種類のネイティブ無線プロトコルを搭載した Windows タスクバー常駐型バッテリーモニター</strong></p>
+<p><strong>31 種類のネイティブ無線プロトコルを搭載した Windows タスクバー常駐型バッテリーモニター</strong></p>
 
 <p>
   <a href="https://github.com/rain8908/VoltDock/releases/latest"><img src="https://img.shields.io/github/v/release/rain8908/VoltDock?label=version&color=0ea5e9" alt="Version" /></a>
   <a href="https://github.com/rain8908/VoltDock/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/rain8908/VoltDock/release.yml?label=build" alt="Build" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10%20LTS%20(RollForward%2011%2B)-512BD4" alt=".NET 10 LTS" /></a>
-  <img src="https://img.shields.io/badge/protocols-30-10b981" alt="30 プロトコル" />
+  <img src="https://img.shields.io/badge/protocols-31-10b981" alt="31 プロトコル" />
   <img src="https://img.shields.io/badge/runtime%20deps-0-0284c7" alt="外部依存ゼロ" />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-475569" alt="対応 OS" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT ライセンス" /></a>
@@ -23,7 +23,7 @@
   <strong>日本語</strong> ·
   <a href="#クイックスタート">クイックスタート</a> ·
   <a href="#3-つのライブテーマ">テーマ</a> ·
-  <a href="#30-種類の内蔵プロトコル">30 プロトコル</a> ·
+  <a href="#31-種類の内蔵プロトコル">31 プロトコル</a> ·
   <a href="#ソースからビルド">ビルド</a> ·
   <a href="CHANGELOG.md">変更履歴</a>
 </p>
@@ -34,7 +34,7 @@
 
 | プロトコル対応数 | ライブテーマ | 外部 NuGet 依存 | 配布パッケージ |
 | :---: | :---: | :---: | :---: |
-| **30 モジュール**（60+ ブランド） | **3 種類の即時切替テーマ** | **0**（純 Win32 + WPF） | **約 51 MB** インストーラー / **約 692 KB** ポータブル |
+| **31 モジュール**（65+ ブランド） | **3 種類の即時切替テーマ** | **0**（純 Win32 + WPF） | **約 51 MB** インストーラー / **約 699 KB** ポータブル |
 
 > [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）にインスパイアされて設計・開発されました。
 
@@ -64,12 +64,12 @@
 ## 主な機能
 
 - **タスクバーへの自然な統合**：Win32 + UIAutomation で通知領域左側の空きスペースを自動検出し、Per-Monitor 高 DPI に対応。フォーカスを奪わず（`WS_EX_NOACTIVATE`）、フルスクリーン時は自動非表示。
-- **直感的な操作設計**：**シングルクリック**でコンパクトなクイックフライアウト表示、**ダブルクリック**でコントロールセンター起動（ピン留め管理・30 プロトコル一覧・テーマ＆ポーリング間隔設定）、**右クリック**でテーマ連動の丸角 WPF メニューを表示。
+- **直感的な操作設計**：**シングルクリック**でコンパクトなクイックフライアウト表示、**ダブルクリック**でコントロールセンター起動（ピン留め管理・31 プロトコル一覧・テーマ＆ポーリング間隔設定）、**右クリック**でテーマ連動の丸角 WPF メニューを表示。
 - **安全な読み取り専用ポーリング＆ホットプラグ対応**：`WM_DEVICECHANGE` およびスリープ復帰を自動検知。未検証の書き込みパケットは一切送信せず、安全にバッテリー情報のみを取得します。
 
 ---
 
-## 30 種類の内蔵プロトコル
+## 31 種類の内蔵プロトコル
 
 ### ワイヤレスマウス＆キーボード
 
@@ -85,36 +85,37 @@
 | 8 | **AJAZZ / AULA / NuPhy / Lofree / GANSS / VGN** | AJAZZ AK820 Pro/MAX & AJ200、AULA F108 / F87 / MINI60 HE、EWEADN、GANSS GS3075T、NuPhy IO、Lofree Flow Lite84、VGN V98Pro V4 |
 | 9 | **CompX / AULA / Leobog 2.4G キーボード** | AULA F75 / F87 Pro / F99、Leobog Hi75C Pro（`3554:FA09` 20 バイト HID） |
 | 10 | **Keychron / SKN / Akko / Wobkey** | Keychron & SKN Ultra-Link 8K、Nape Pro、VGN Keychron プラットフォーム、Akko 8K / Wobkey / Telink（`0xFF1C:0x0092`） |
-| 11 | **Rapoo** | VT9 Pro V2、VT7 / VT3 / VT9 Gen 2（Nordic）、V700DIY-98 |
-| 12 | **CHERRY** | CHERRY MX 3.0S Wireless、PIXIU 75 |
+| 11 | **RongYuan / AUSDOM / Akko / MonsGeek** | AUSDOM 98Pro（`3151:4021`）、Akko、MonsGeek など `VID 3151` 3 モードキーボード（`0xFFFF:0x0002` Feature `0xF7` / `0x82`） |
+| 12 | **Rapoo** | VT9 Pro V2、VT7 / VT3 / VT9 Gen 2（Nordic）、V700DIY-98 |
+| 13 | **CHERRY** | CHERRY MX 3.0S Wireless、PIXIU 75 |
 
 ### ワイヤレスゲームパッド
 
 | # | プロトコルモジュール | 主な対応ブランド・機種 |
 | :-: | :--- | :--- |
-| 13 | **Flydigi** | Vader 4 / 5 Pro、Apex 4 / 5 / 6（読み取り専用 `GET_INFO`、公式ソフトと非干渉） |
-| 14 | **GameSir** | Nova 2 / Nova 2 Lite（`0xFF7A`）、Cyclone 2（`0xFFF0`） |
-| 15 | **Betop** | Kunpeng 20（`BTP-KP20EB`）および同一プロトコル系レシーバー |
-| 16 | **8BitDo** | Ultimate 2（2.4G / Bluetooth / D-Input）、Ultimate 3（モード切替不要） |
-| 17 | **Nintendo Switch / Joy-Con** | Switch Pro コントローラー（互換パッド含む）、Joy-Con (L/R) |
-| 18 | **Xbox ワイヤレスコントローラー** | ネイティブ `xinput1_4.dll` バッテリー取得 |
+| 14 | **Flydigi** | Vader 4 / 5 Pro、Apex 4 / 5 / 6（読み取り専用 `GET_INFO`、公式ソフトと非干渉） |
+| 15 | **GameSir** | Nova 2 / Nova 2 Lite（`0xFF7A`）、Cyclone 2（`0xFFF0`） |
+| 16 | **Betop** | Kunpeng 20（`BTP-KP20EB`）および同一プロトコル系レシーバー |
+| 17 | **8BitDo** | Ultimate 2（2.4G / Bluetooth / D-Input）、Ultimate 3（モード切替不要） |
+| 18 | **Nintendo Switch / Joy-Con** | Switch Pro コントローラー（互換パッド含む）、Joy-Con (L/R) |
+| 19 | **Xbox ワイヤレスコントローラー** | ネイティブ `xinput1_4.dll` バッテリー取得 |
 
 ### ワイヤレスヘッドセット・グローバル周辺機器・電源
 
 | # | プロトコルモジュール | 主な対応ブランド・機種 |
 | :-: | :--- | :--- |
-| 19 | **Edifier HECATE** | HECATE G5 Max / ドック版 / G5 MAX v2（`VID 35BB`、スロットル付きウェイク対応） |
-| 20 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2（PC & Xbox）、Skullcandy PLYR / 720（ネイティブ Airoha RACE） |
-| 21 | **Logitech HID++ 2.0** | Lightspeed / Bolt / Unifying マウス・キーボード・ヘッドセット（電圧推定対応） |
-| 22 | **Razer Wireless** | 91 バイト Feature Report プロトコル（25 機種以上＋汎用自動検出） |
-| 23 | **SteelSeries** | Arctis Nova 7 / 3 / Pro、旧 Arctis 7 / 1 / 9 / Pro、Aerox、Rival、Prime |
-| 24 | **ASUS ROG** | Harpe、Keris、Gladius III、Chakram X、OMNI レシーバー、Azoth |
-| 25 | **Corsair** | VOID / HS70、Bragi ヘッドセット（VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX）、Slipstream マウス＆K65 PLUS |
-| 26 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2、Pulsefire Haste 2 |
-| 27 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds（左右＆ケース）、PULSE 3D / Gold、DualSense / Edge、DualShock 4 |
-| 28 | **Windows Bluetooth PnP** | `DEVPKEY_Bluetooth_Battery` を報告する全 Bluetooth デバイス |
-| 29 | **標準 USB HID / USB UPS** | 標準 HID バッテリー（`0x06:0x20` / `0x85:0x66`）、APC / CyberPower / Santak USB UPS |
-| 30 | **ノート PC 内蔵バッテリー** | オプションで本体のシステムバッテリー表示に対応 |
+| 20 | **Edifier HECATE** | HECATE G5 Max / ドック版 / G5 MAX v2（`VID 35BB`、スロットル付きウェイク対応） |
+| 21 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2（PC & Xbox）、Skullcandy PLYR / 720（ネイティブ Airoha RACE） |
+| 22 | **Logitech HID++ 2.0** | Lightspeed / Bolt / Unifying マウス・キーボード・ヘッドセット（電圧推定対応） |
+| 23 | **Razer Wireless** | 91 バイト Feature Report プロトコル（25 機種以上＋汎用自動検出） |
+| 24 | **SteelSeries** | Arctis Nova 7 / 3 / Pro、旧 Arctis 7 / 1 / 9 / Pro、Aerox、Rival、Prime |
+| 25 | **ASUS ROG** | Harpe、Keris、Gladius III、Chakram X、OMNI レシーバー、Azoth |
+| 26 | **Corsair** | VOID / HS70、Bragi ヘッドセット（VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX）、Slipstream マウス＆K65 PLUS |
+| 27 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2、Pulsefire Haste 2 |
+| 28 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds（左右＆ケース）、PULSE 3D / Gold、DualSense / Edge、DualShock 4 |
+| 29 | **Windows Bluetooth PnP** | `DEVPKEY_Bluetooth_Battery` を報告する全 Bluetooth デバイス |
+| 30 | **標準 USB HID / USB UPS** | 標準 HID バッテリー（`0x06:0x20` / `0x85:0x66`）、APC / CyberPower / Santak USB UPS |
+| 31 | **ノート PC 内蔵バッテリー** | オプションで本体のシステムバッテリー表示に対応 |
 
 ---
 
@@ -122,10 +123,10 @@
 
 [最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
-- **`VoltDock-v2.2.0-win-x64-setup-singlefile.exe`**（約 67.6 MB・**推奨**）：インストール先がわずか 3 ファイルに収まる省容量インストーラー（ディスク使用量 約 76.5 MB、`.NET 10` ランタイム同梱・ショートカット・自動起動・アップグレード時の旧ファイル自動清掃対応）。
-- **`VoltDock-v2.2.0-win-x64-setup-appdir.exe`**（約 51.4 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
-- **`VoltDock-v2.2.0-win-x64-portable.exe`**（約 692 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
+- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`**（約 67.6 MB・**推奨**）：インストール先がわずか 3 ファイルに収まる省容量インストーラー（ディスク使用量 約 76.5 MB、`.NET 10` ランタイム同梱・ショートカット・自動起動・アップグレード時の旧ファイル自動清掃対応）。
+- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`**（約 51.4 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
+- **`VoltDock-v2.2.1-win-x64-portable.exe`**（約 692 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
+- **`VoltDock-v2.2.1-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
 
 ### コマンドラインオプション
 
@@ -134,7 +135,7 @@ VoltDock.exe                        # 通常起動（タスクバー＆システ
 VoltDock.exe --demo                 # デモモード（仮想デバイス表示・レジストリ非変更）
 VoltDock.exe --demo --theme studio  # テーマ指定デモ（obsidian / telemetry / studio）
 VoltDock.exe --diagnose             # 接続機器をスキャンし VoltDock-Diagnostics.txt を出力
-VoltDock.exe --self-test            # 内蔵 30 プロトコル解析・ドッキング・テーマの自己診断を実行
+VoltDock.exe --self-test            # 内蔵 31 プロトコル解析・ドッキング・テーマの自己診断を実行
 ```
 
 ---
@@ -154,9 +155,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # Windows インストーラー作成（2 レイアウト・Inno Setup 6 が必要）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---
@@ -164,7 +165,7 @@ iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir
 ## インスピレーション＆謝辞
 
 - 本プロジェクトの基本構想、タスクバー通知領域左横へのインライン常駐レイアウト、およびシングルクリック・フライアウト／ダブルクリック・コントロールセンターの操作設計は **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）からインスピレーションを得ています。
-- **VoltDock** は `.NET 10 LTS + WPF` で UI と下層プロトコルエンジンを完全クリーンルーム実装し、3 種類のライブテーマ・カスタム WPF コンテキストメニュー・30 種類のモジュラープロトコルへと拡張しています。
+- **VoltDock** は `.NET 10 LTS + WPF` で UI と下層プロトコルエンジンを完全クリーンルーム実装し、3 種類のライブテーマ・カスタム WPF コンテキストメニュー・31 種類のモジュラープロトコルへと拡張しています。
 - 原作者の [thehiddenonelty](https://github.com/thehiddenonelty) 氏、ならびに MIT / zlib ライセンスのもとで読み取り専用 HID バッテリー仕様を公開・整理しているオープンソースコミュニティ（[battery-hub](https://github.com/battery-hub/battery-hub)、[libsdl-org/SDL](https://github.com/libsdl-org/SDL)、[oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery)、[pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering)、[AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) など）に深く感謝いたします。
 
 ## ライセンス

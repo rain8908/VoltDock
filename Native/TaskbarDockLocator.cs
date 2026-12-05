@@ -34,6 +34,20 @@ namespace VoltDock.Native
 
     public static class TaskbarDockLocator
     {
+        private static readonly HashSet<string> ContainerClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Shell_TrayWnd",
+            "ReBarWindow32",
+            "MSTaskSwWClass",
+            "MSTaskListWClass",
+            "Windows.UI.Composition.DesktopWindowContentBridge",
+            "DesktopWindowXamlSource",
+            "Windows.UI.Input.InputSite.WindowClass",
+            "InputSiteWindowClass",
+            "Xaml_WindowedPopupClass",
+            "TaskbarFrame"
+        };
+
         public static TaskbarBandSnapshot? CaptureBand(Rectangle screenBounds, System.Drawing.Size widgetSize)
         {
             IntPtr taskbarHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
@@ -61,6 +75,17 @@ namespace VoltDock.Native
                 {
                     tray = candidate;
                 }
+            }
+
+            // On Windows 10, widgets & DeskBands (News and Interests DynamicContent2, PeopleBand,
+            // Language Bar, TrafficMonitor / custom ReBar toolbars, right-side TrayButtons) sit
+            // directly to the left of TrayNotifyWnd as sibling HWNDs or ReBarWindow32 children.
+            List<Rectangle> rightChildRects = CollectWin32RightWidgetRects(taskbarHwnd, band);
+            if (!tray.IsEmpty && rightChildRects.Count > 0)
+            {
+                double dpi = WindowNative.GetDpiScale(taskbarHwnd);
+                int snapGapPx = Math.Max(36, (int)Math.Round(40 * dpi));
+                tray = ExpandTrayWithRightWidgets(band, tray, rightChildRects, snapGapPx);
             }
 
             return new TaskbarBandSnapshot(taskbarHwnd, band, tray, null);
@@ -95,7 +120,23 @@ namespace VoltDock.Native
                 cache.Add(AutomationElement.AutomationIdProperty);
 
                 var occupied = new List<Rectangle>();
+                var rightWidgets = new List<Rectangle>();
                 Rectangle tray = band.TrayBounds;
+
+                // Seed occupied & right-side widgets from Win32 child HWNDs (catches Win10 non-Button
+                // DeskBands, DynamicContent2 News & Interests, Language Bar, TrafficMonitor, etc.)
+                foreach (ChildWindowInfo child in WindowNative.EnumVisibleChildren(band.TaskbarHandle))
+                {
+                    if (!TryClassifyWin32Child(child, band.BandBounds, out Rectangle clipped, out bool isRightWidget))
+                    {
+                        continue;
+                    }
+                    if (isRightWidget)
+                    {
+                        rightWidgets.Add(clipped);
+                    }
+                    occupied.Add(clipped);
+                }
 
                 using (cache.Activate())
                 {
@@ -123,13 +164,23 @@ namespace VoltDock.Native
                         }
 
                         string className = elem.Cached.ClassName ?? string.Empty;
+                        string autoId = elem.Cached.AutomationId ?? string.Empty;
                         if (className.StartsWith("SystemTray.SystemTrayFrame", StringComparison.Ordinal)
-                            || string.Equals(elem.Cached.AutomationId, "SystemTrayFrame", StringComparison.Ordinal))
+                            || string.Equals(autoId, "SystemTrayFrame", StringComparison.Ordinal))
                         {
                             Rectangle trayClipped = Rectangle.Intersect(band.BandBounds, rect);
                             if (IsValidTrayArea(band.BandBounds, trayClipped) && (tray.IsEmpty || trayClipped.Left < tray.Left))
                             {
                                 tray = trayClipped;
+                            }
+                        }
+                        else if (IsKnownRightWidgetUia(className, autoId) && rect.Left >= band.BandBounds.Left + band.BandBounds.Width / 2 && rect.Width < band.BandBounds.Width / 2)
+                        {
+                            Rectangle clipped = Rectangle.Intersect(band.BandBounds, rect);
+                            if (clipped.Width > 1 && clipped.Height > 1)
+                            {
+                                rightWidgets.Add(clipped);
+                                occupied.Add(clipped);
                             }
                         }
                         else
@@ -139,6 +190,13 @@ namespace VoltDock.Native
                     }
                 }
 
+                if (!tray.IsEmpty && rightWidgets.Count > 0)
+                {
+                    double dpi = WindowNative.GetDpiScale(band.TaskbarHandle);
+                    int snapGapPx = Math.Max(36, (int)Math.Round(40 * dpi));
+                    tray = ExpandTrayWithRightWidgets(band.BandBounds, tray, rightWidgets, snapGapPx);
+                }
+
                 System.Drawing.Point? slot = ComputeDockPosition(band.BandBounds, tray, occupied, widgetSize, marginPx);
                 return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, slot);
             }
@@ -146,6 +204,134 @@ namespace VoltDock.Native
             {
                 return new TaskbarBandSnapshot(band.TaskbarHandle, band.BandBounds, band.TrayBounds, null);
             }
+        }
+
+        private static List<Rectangle> CollectWin32RightWidgetRects(IntPtr taskbarHwnd, Rectangle band)
+        {
+            var result = new List<Rectangle>();
+            foreach (ChildWindowInfo child in WindowNative.EnumVisibleChildren(taskbarHwnd))
+            {
+                if (TryClassifyWin32Child(child, band, out Rectangle clipped, out bool isRightWidget) && isRightWidget)
+                {
+                    result.Add(clipped);
+                }
+            }
+            return result;
+        }
+
+        private static bool TryClassifyWin32Child(ChildWindowInfo child, Rectangle band, out Rectangle clipped, out bool isRightWidget)
+        {
+            clipped = Rectangle.Empty;
+            isRightWidget = false;
+
+            if (ContainerClasses.Contains(child.ClassName))
+            {
+                return false;
+            }
+
+            // Skip individual task switcher internal child windows; UIA reads each app button accurately.
+            if (child.ParentClassName.Equals("MSTaskSwWClass", StringComparison.OrdinalIgnoreCase)
+                || child.ParentClassName.Equals("MSTaskListWClass", StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            clipped = Rectangle.Intersect(band, child.Bounds);
+            if (clipped.Width <= 1 || clipped.Height <= 1)
+            {
+                return false;
+            }
+
+            // Ignore full-width or oversized background host wrappers.
+            if (clipped.Width >= (int)(band.Width * 0.45))
+            {
+                return false;
+            }
+
+            bool inRightHalf = clipped.Left >= band.Left + band.Width / 2;
+            bool isKnownRightClass = child.ClassName.StartsWith("DynamicContent", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("PeopleBand", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("TrayNotifyWnd", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("TrayInputIndicatorWClass", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("CiceroUIWndFrame", StringComparison.OrdinalIgnoreCase)
+                || child.ClassName.Equals("TrayButton", StringComparison.OrdinalIgnoreCase)
+                || child.ParentClassName.Equals("TrayNotifyWnd", StringComparison.OrdinalIgnoreCase)
+                || child.ParentClassName.Equals("ReBarWindow32", StringComparison.OrdinalIgnoreCase);
+
+            isRightWidget = inRightHalf && (isKnownRightClass || child.ParentClassName.Equals("Shell_TrayWnd", StringComparison.OrdinalIgnoreCase));
+            return true;
+        }
+
+        private static bool IsKnownRightWidgetUia(string className, string automationId)
+        {
+            return automationId.Contains("NewsAndInterests", StringComparison.OrdinalIgnoreCase)
+                || automationId.Contains("Feeds", StringComparison.OrdinalIgnoreCase)
+                || automationId.Contains("DynamicContent", StringComparison.OrdinalIgnoreCase)
+                || automationId.Contains("People", StringComparison.OrdinalIgnoreCase)
+                || automationId.Contains("InputIndicator", StringComparison.OrdinalIgnoreCase)
+                || automationId.Contains("NotificationChevron", StringComparison.OrdinalIgnoreCase)
+                || className.StartsWith("DynamicContent", StringComparison.OrdinalIgnoreCase)
+                || className.Contains("TrayNotify", StringComparison.OrdinalIgnoreCase)
+                || className.Contains("InputIndicator", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// Expands the right-side tray boundary leftward to absorb adjacent Windows 10 right-side
+        /// widgets/DeskBands (e.g. News and Interests, People, Language Bar, TrafficMonitor, toolbars)
+        /// without swallowing centered taskbar app buttons.
+        /// </summary>
+        public static Rectangle ExpandTrayWithRightWidgets(
+            Rectangle band,
+            Rectangle initialTray,
+            IEnumerable<Rectangle> rightWidgetRects,
+            int snapGapPx = 36)
+        {
+            if (!IsValidTrayArea(band, initialTray) || rightWidgetRects == null)
+            {
+                return initialTray;
+            }
+
+            int rightHalfStart = band.Left + band.Width / 2;
+            int maxWidgetWidth = Math.Max(1, (int)(band.Width * 0.45));
+            var candidates = new List<Rectangle>();
+
+            foreach (Rectangle raw in rightWidgetRects)
+            {
+                Rectangle r = Rectangle.Intersect(band, raw);
+                if (r.Width <= 1 || r.Height <= 1 || r.Width >= maxWidgetWidth)
+                {
+                    continue;
+                }
+                if (r.Left >= rightHalfStart)
+                {
+                    candidates.Add(r);
+                }
+            }
+
+            int trayLeft = initialTray.Left;
+            int trayTop = initialTray.Top;
+            int trayRight = initialTray.Right;
+            int trayBottom = initialTray.Bottom;
+
+            bool changed = true;
+            while (changed)
+            {
+                changed = false;
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    Rectangle r = candidates[i];
+                    if (r.Left < trayLeft && r.Right >= trayLeft - snapGapPx)
+                    {
+                        trayLeft = r.Left;
+                        trayTop = Math.Min(trayTop, r.Top);
+                        trayBottom = Math.Max(trayBottom, r.Bottom);
+                        changed = true;
+                    }
+                }
+            }
+
+            Rectangle expanded = Rectangle.FromLTRB(trayLeft, trayTop, trayRight, trayBottom);
+            return IsValidTrayArea(band, expanded) ? expanded : initialTray;
         }
 
         private static bool IsValidTrayArea(Rectangle band, Rectangle tray)

@@ -151,7 +151,7 @@ namespace VoltDock.Protocols
                     continue;
                 }
 
-                DiagnosticsLog.Add($"ATK/CompX [{vidPid}] ('{HidNative.ReadProductName(iface.Path) ?? ""}'): {caps.UsagePage:X4}:{caps.Usage:X4} in={caps.InputLength} out={caps.OutputLength}");
+                DiagnosticsLog.Add($"ATK/CompX [{vidPid}] ('{HidNative.ReadProductName(iface.Path) ?? ""}'): {caps.UsagePage:X4}:{caps.Usage:X4} in={caps.InputLength} out={caps.OutputLength} feat={caps.FeatureLength}");
 
                 // Branch 1: ATK BitMouse 64-byte protocol (VID 373B, UsagePage 0xFF05, Usage 0x0001)
                 if (iface.MatchesVid("373b") && caps.UsagePage == 0xFF05 && caps.Usage == 0x0001 && caps.InputLength >= 9 && caps.OutputLength >= 64)

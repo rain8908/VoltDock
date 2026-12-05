@@ -4,13 +4,13 @@
 
 <h1>VoltDock</h1>
 
-<p><strong>輕量級 Windows 工作列無線周邊電量監測工具 · 內建 30 套原生協定引擎</strong></p>
+<p><strong>輕量級 Windows 工作列無線周邊電量監測工具 · 內建 31 套原生協定引擎</strong></p>
 
 <p>
   <a href="https://github.com/rain8908/VoltDock/releases/latest"><img src="https://img.shields.io/github/v/release/rain8908/VoltDock?label=version&color=0ea5e9" alt="版本" /></a>
   <a href="https://github.com/rain8908/VoltDock/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/rain8908/VoltDock/release.yml?label=build" alt="建置狀態" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10%20LTS%20(RollForward%2011%2B)-512BD4" alt=".NET 10 LTS" /></a>
-  <img src="https://img.shields.io/badge/protocols-30-10b981" alt="30 套協定" />
+  <img src="https://img.shields.io/badge/protocols-31-10b981" alt="31 套協定" />
   <img src="https://img.shields.io/badge/runtime%20deps-0-0284c7" alt="零外部相依" />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-475569" alt="支援平台" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT 授權" /></a>
@@ -23,7 +23,7 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="#快速開始">快速開始</a> ·
   <a href="#三套即時桌面主題">桌面主題</a> ·
-  <a href="#內建-30-套無線周邊協定引擎">30 套協定</a> ·
+  <a href="#內建-31-套無線周邊協定引擎">31 套協定</a> ·
   <a href="#從原始碼建置">建置方式</a> ·
   <a href="CHANGELOG.md">更新日誌</a>
 </p>
@@ -34,7 +34,7 @@
 
 | 協定涵蓋範圍 | 即時桌面主題 | 第三方 NuGet 相依 | 發佈版本 |
 | :---: | :---: | :---: | :---: |
-| **30 套模組化引擎**（60+ 品牌） | **3 套即時主題**（暗夜 / 儀表 / 白瓷） | **0**（純原生 Win32 + WPF） | **約 51 MB** 安裝檔 / **約 692 KB** 可攜版 |
+| **31 套模組化引擎**（65+ 品牌） | **3 套即時主題**（暗夜 / 儀表 / 白瓷） | **0**（純原生 Win32 + WPF） | **約 51 MB** 安裝檔 / **約 699 KB** 可攜版 |
 
 > 靈感來源於 [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)（BatteryBar Device Edition）。
 
@@ -64,12 +64,12 @@
 ## 核心特色
 
 - **工作列無感嵌入**：結合 Win32 與 UIAutomation 自動偵測系統匣左側可用空間，支援 Per-Monitor 高 DPI 像素級對齊，不搶奪應用程式與遊戲焦點（`WS_EX_NOACTIVATE`），全螢幕自動隱藏。
-- **直覺化點擊分工**：**單擊**開啟精巧快捷彈窗；**雙擊**開啟完整控制中心（工作列置頂裝置管理、30 套協定目錄、主題與輪詢設定）；**右鍵**開啟與當前主題同步的圓角 WPF 懸浮選單。
+- **直覺化點擊分工**：**單擊**開啟精巧快捷彈窗；**雙擊**開啟完整控制中心（工作列置頂裝置管理、31 套協定目錄、主題與輪詢設定）；**右鍵**開啟與當前主題同步的圓角 WPF 懸浮選單。
 - **零侵入熱插拔與唯讀查詢**：監聽 `WM_DEVICECHANGE` 與系統休眠喚醒事件自動更新，低電量僅提醒一次，嚴格堅持唯讀安全查詢、絕不盲寫硬體暫存器。
 
 ---
 
-## 內建 30 套無線周邊協定引擎
+## 內建 31 套無線周邊協定引擎
 
 ### 無線滑鼠與鍵盤協定（含熱門新銳與公版方案）
 
@@ -85,36 +85,37 @@
 | 8 | **AJAZZ / AULA / NuPhy / Lofree / GANSS / VGN** | AJAZZ AK820 Pro/MAX & AJ200、AULA F108 / F87 / MINI60 HE、EWEADN、GANSS GS3075T、NuPhy IO、Lofree Flow Lite84、VGN V98Pro V4 |
 | 9 | **CompX / AULA / Leobog 2.4G 鍵盤** | AULA F75 / F87 Pro / F99、Leobog Hi75C Pro（`3554:FA09` 20 位元組協定） |
 | 10 | **Keychron / SKN / Akko / Wobkey** | Keychron / SKN Ultra-Link 8K、Nape Pro、VGN Keychron 平台、Akko 8K / Wobkey / Telink（`0xFF1C:0x0092`） |
-| 11 | **Rapoo 雷柏** | VT9 Pro V2、VT7 / VT3 / VT9 Gen 2（Nordic）、V700DIY-98 |
-| 12 | **CHERRY 櫻桃** | CHERRY MX 3.0S Wireless、PIXIU 75 |
+| 11 | **RongYuan 融源 / AUSDOM / Akko / MonsGeek** | 阿斯盾 AUSDOM 98Pro（`3151:4021`）、Akko、MonsGeek 等 `VID 3151` 三模鍵盤（`0xFFFF:0x0002` Feature `0xF7` / `0x82`） |
+| 12 | **Rapoo 雷柏** | VT9 Pro V2、VT7 / VT3 / VT9 Gen 2（Nordic）、V700DIY-98 |
+| 13 | **CHERRY 櫻桃** | CHERRY MX 3.0S Wireless、PIXIU 75 |
 
 ### 無線遊戲手把協定
 
 | 編號 | 協定模組 | 支援品牌與代表型號 |
 | :-: | :--- | :--- |
-| 13 | **Flydigi 飛智** | Vader 4 / 5 Pro、Apex 4 / 5 / 6（唯讀 `GET_INFO`，不干擾官方軟體） |
-| 14 | **GameSir 蓋世小雞** | Nova 2 / Nova 2 Lite（`0xFF7A`）、Cyclone 2（`0xFFF0`） |
-| 15 | **Betop 北通** | 鯤鵬 20（`BTP-KP20EB`）與同協定家族 |
-| 16 | **8BitDo 八位堂** | Ultimate 2（2.4G / 藍牙 / D-Input）、Ultimate 3（免切換模式） |
-| 17 | **Nintendo Switch / Joy-Con** | Switch Pro Controller（含相容副廠手把）、Joy-Con (L/R) |
-| 18 | **Xbox 無線手把** | 原生 `xinput1_4.dll` 電量查詢 |
+| 14 | **Flydigi 飛智** | Vader 4 / 5 Pro、Apex 4 / 5 / 6（唯讀 `GET_INFO`，不干擾官方軟體） |
+| 15 | **GameSir 蓋世小雞** | Nova 2 / Nova 2 Lite（`0xFF7A`）、Cyclone 2（`0xFFF0`） |
+| 16 | **Betop 北通** | 鯤鵬 20（`BTP-KP20EB`）與同協定家族 |
+| 17 | **8BitDo 八位堂** | Ultimate 2（2.4G / 藍牙 / D-Input）、Ultimate 3（免切換模式） |
+| 18 | **Nintendo Switch / Joy-Con** | Switch Pro Controller（含相容副廠手把）、Joy-Con (L/R) |
+| 19 | **Xbox 無線手把** | 原生 `xinput1_4.dll` 電量查詢 |
 
 ### 無線耳機、國際大廠與通用電源協定
 
 | 編號 | 協定模組 | 支援品牌與代表型號 |
 | :-: | :--- | :--- |
-| 19 | **EDIFIER 漫步者電競 HECATE** | HECATE G5 Max / 底座版 / G5 MAX v2（`VID 35BB`，具節流喚醒機制） |
-| 20 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2（PC & Xbox）、Skullcandy PLYR / 720（原生 Airoha RACE） |
-| 21 | **Logitech 羅技 HID++ 2.0** | Lightspeed / Bolt / Unifying 鍵鼠與耳機（含電壓曲線估算） |
-| 22 | **Razer 雷蛇** | 91B 增強協定（25+ 已知型號 + 通用自動偵測） |
-| 23 | **SteelSeries 賽睿** | Arctis Nova 7 / 3 / Pro、經典 Arctis 7 / 1 / 9 / Pro、Aerox、Rival、Prime |
-| 24 | **ASUS ROG 玩家共和國** | Harpe、Keris、Gladius III、Chakram X、OMNI 接收器、Azoth |
-| 25 | **Corsair 海盜船** | VOID / HS70、Bragi 耳機（VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX）、Slipstream 鍵鼠與 K65 PLUS |
-| 26 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2、Pulsefire Haste 2 |
-| 27 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds（左/右/充電盒）、PULSE 3D / Gold、DualSense / Edge、DualShock 4 |
-| 28 | **Windows 藍牙 PnP** | 所有向系統回報 `DEVPKEY_Bluetooth_Battery` 的藍牙周邊 |
-| 29 | **標準 USB HID / USB UPS** | 標準 HID 電池規範（`0x06:0x20` / `0x85:0x66`）與 APC / CyberPower / Santak USB UPS |
-| 30 | **本機筆電電池** | 可選開關顯示本機系統電池電量 |
+| 20 | **EDIFIER 漫步者電競 HECATE** | HECATE G5 Max / 底座版 / G5 MAX v2（`VID 35BB`，具節流喚醒機制） |
+| 21 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2（PC & Xbox）、Skullcandy PLYR / 720（原生 Airoha RACE） |
+| 22 | **Logitech 羅技 HID++ 2.0** | Lightspeed / Bolt / Unifying 鍵鼠與耳機（含電壓曲線估算） |
+| 23 | **Razer 雷蛇** | 91B 增強協定（25+ 已知型號 + 通用自動偵測） |
+| 24 | **SteelSeries 賽睿** | Arctis Nova 7 / 3 / Pro、經典 Arctis 7 / 1 / 9 / Pro、Aerox、Rival、Prime |
+| 25 | **ASUS ROG 玩家共和國** | Harpe、Keris、Gladius III、Chakram X、OMNI 接收器、Azoth |
+| 26 | **Corsair 海盜船** | VOID / HS70、Bragi 耳機（VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX）、Slipstream 鍵鼠與 K65 PLUS |
+| 27 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2、Pulsefire Haste 2 |
+| 28 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds（左/右/充電盒）、PULSE 3D / Gold、DualSense / Edge、DualShock 4 |
+| 29 | **Windows 藍牙 PnP** | 所有向系統回報 `DEVPKEY_Bluetooth_Battery` 的藍牙周邊 |
+| 30 | **標準 USB HID / USB UPS** | 標準 HID 電池規範（`0x06:0x20` / `0x85:0x66`）與 APC / CyberPower / Santak USB UPS |
+| 31 | **本機筆電電池** | 可選開關顯示本機系統電池電量 |
 
 ---
 
@@ -122,10 +123,10 @@
 
 前往 [Releases 頁面](https://github.com/rain8908/VoltDock/releases/latest) 下載（檔名自動包含版本號 `vX.Y.Z` 並隨附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.2.0-win-x64-setup-singlefile.exe`**（約 67.6 MB，**推薦**）：極簡 3 檔目錄標準安裝程式（資料夾內僅 `VoltDock.exe` 與解除安裝程式，僅佔約 76.5 MB 磁碟空間），內建 `.NET 10` 執行時期、免 UAC 使用者安裝、快捷方式、開機自啟與升級自動清理舊檔。
-- **`VoltDock-v2.2.0-win-x64-setup-appdir.exe`**（約 51.4 MB）：下載體積最小、冷啟動最快的標準安裝程式，執行時期檔案收納於 `app\` 子目錄，根目錄維持整潔。
-- **`VoltDock-v2.2.0-win-x64-portable.exe`**（約 692 KB）：輕量可攜單檔版，需系統已安裝 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：免安裝獨立單檔版，內含完整 `.NET 10` 執行時期，點兩下即可使用。
+- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`**（約 67.6 MB，**推薦**）：極簡 3 檔目錄標準安裝程式（資料夾內僅 `VoltDock.exe` 與解除安裝程式，僅佔約 76.5 MB 磁碟空間），內建 `.NET 10` 執行時期、免 UAC 使用者安裝、快捷方式、開機自啟與升級自動清理舊檔。
+- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`**（約 51.4 MB）：下載體積最小、冷啟動最快的標準安裝程式，執行時期檔案收納於 `app\` 子目錄，根目錄維持整潔。
+- **`VoltDock-v2.2.1-win-x64-portable.exe`**（約 692 KB）：輕量可攜單檔版，需系統已安裝 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-v2.2.1-win-x64-standalone.exe`**（約 72.3 MB）：免安裝獨立單檔版，內含完整 `.NET 10` 執行時期，點兩下即可使用。
 
 ### 常用命令列參數
 
@@ -134,7 +135,7 @@ VoltDock.exe                           # 正常背景執行並常駐工作列與
 VoltDock.exe --demo                    # 展示模式（虛擬多裝置資料，不修改登錄檔）
 VoltDock.exe --demo --theme telemetry  # 指定主題啟動展示（obsidian / telemetry / studio）
 VoltDock.exe --diagnose                # 掃描本機周邊並匯出 VoltDock-Diagnostics.txt
-VoltDock.exe --self-test               # 執行內建 30 套協定解析、停靠、主題與圖示自檢
+VoltDock.exe --self-test               # 執行內建 31 套協定解析、停靠、主題與圖示自檢
 ```
 
 ---
@@ -154,9 +155,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # 封裝 Windows 雙版標準安裝檔（需 Inno Setup 6）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---
@@ -164,7 +165,7 @@ iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir
 ## 靈感來源與致謝
 
 - 本專案的核心構想、工作列系統匣左側同排嵌入設計與單擊彈窗 / 雙擊控制中心的輕量化互動流程，靈感源自 **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）。
-- **VoltDock** 在此基礎上採用 `.NET 10 LTS + WPF` 獨立重寫全部介面與底層架構，打造三套可即時切換的桌面主題、WPF 懸浮右鍵選單與 30 套模組化協定引擎。
+- **VoltDock** 在此基礎上採用 `.NET 10 LTS + WPF` 獨立重寫全部介面與底層架構，打造三套可即時切換的桌面主題、WPF 懸浮右鍵選單與 31 套模組化協定引擎。
 - 感謝原作者 [thehiddenonelty](https://github.com/thehiddenonelty) 以及開源硬體社群（包含 [battery-hub](https://github.com/battery-hub/battery-hub)、[libsdl-org/SDL](https://github.com/libsdl-org/SDL)、[oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery)、[pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering)、[AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) 等 MIT / zlib 開源協定文件貢獻者）。
 
 ## 授權條款

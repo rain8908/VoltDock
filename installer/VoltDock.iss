@@ -1,16 +1,16 @@
 ﻿; VoltDock Windows Installer Script (Inno Setup 6)
 ; Usage:
 ;   Single-file layout (3 files in install dir, ~67.6 MB setup, ~76.5 MB on disk):
-;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 ;   App-subfolder layout (clean root + app\ runtime, ~51.4 MB setup, fastest cold start):
-;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 
 #ifndef InstallerLayout
   #define InstallerLayout "singlefile"
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.2.0"
+  #define MyAppVersion "2.2.1"
 #endif
 
 #ifndef MyAppTag

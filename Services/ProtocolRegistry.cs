@@ -32,6 +32,7 @@ namespace VoltDock.Services
             new YjxMouseProtocol(),
             new DomesticKeyboardProtocol(),
             new KeychronAkkoProtocol(),
+            new RongYuanProtocol(),
             new FlydigiProtocol(),
             new GameSirProtocol(),
             new BetopProtocol(),

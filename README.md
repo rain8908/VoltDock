@@ -4,13 +4,13 @@
 
 <h1>VoltDock</h1>
 
-<p><strong>Lightweight Windows Taskbar Peripheral Battery Monitor with 30 Native Wireless Protocols</strong></p>
+<p><strong>Lightweight Windows Taskbar Peripheral Battery Monitor with 31 Native Wireless Protocols</strong></p>
 
 <p>
   <a href="https://github.com/rain8908/VoltDock/releases/latest"><img src="https://img.shields.io/github/v/release/rain8908/VoltDock?label=version&color=0ea5e9" alt="Version" /></a>
   <a href="https://github.com/rain8908/VoltDock/actions/workflows/release.yml"><img src="https://img.shields.io/github/actions/workflow/status/rain8908/VoltDock/release.yml?label=build" alt="Build" /></a>
   <a href="https://dotnet.microsoft.com/download/dotnet/10.0"><img src="https://img.shields.io/badge/.NET-10%20LTS%20(RollForward%2011%2B)-512BD4" alt=".NET 10 LTS" /></a>
-  <img src="https://img.shields.io/badge/protocols-30-10b981" alt="30 Protocols" />
+  <img src="https://img.shields.io/badge/protocols-31-10b981" alt="31 Protocols" />
   <img src="https://img.shields.io/badge/runtime%20deps-0-0284c7" alt="Zero Runtime Dependencies" />
   <img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011%20x64-475569" alt="Platform" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e" alt="MIT License" /></a>
@@ -23,7 +23,7 @@
   <a href="README.ja.md">日本語</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#live-themes">Themes</a> ·
-  <a href="#30-built-in-protocols">Protocols</a> ·
+  <a href="#31-built-in-protocols">Protocols</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
@@ -34,7 +34,7 @@
 
 | Protocol Coverage | Live Desktop Themes | External NuGet Deps | Distribution |
 | :---: | :---: | :---: | :---: |
-| **30 Modular Engines** (60+ brands) | **3 Instant Skins** (Dark / Telemetry / Light) | **0** (Pure Win32 + WPF) | **~51 MB** Installer / **~692 KB** Portable |
+| **31 Modular Engines** (65+ brands) | **3 Instant Skins** (Dark / Telemetry / Light) | **0** (Pure Win32 + WPF) | **~51 MB** Installer / **~699 KB** Portable |
 
 > Inspired by [thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor) (BatteryBar Device Edition).
 
@@ -64,12 +64,12 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 ## Core Capabilities
 
 - **Seamless Taskbar Docking**: Automatically locates open space left of the Windows system tray via Win32 + UIAutomation, scales cleanly on Per-Monitor high DPI, never steals focus (`WS_EX_NOACTIVATE`), and auto-hides for fullscreen games/videos.
-- **Clear Interaction Split**: **Single-click** opens the compact quick flyout; **double-click** opens the full Control Center (pinned taskbar summary, 30-protocol catalog, themes & polling settings); **right-click** opens the theme-synced rounded WPF menu.
+- **Clear Interaction Split**: **Single-click** opens the compact quick flyout; **double-click** opens the full Control Center (pinned taskbar summary, 31-protocol catalog, themes & polling settings); **right-click** opens the theme-synced rounded WPF menu.
 - **Zero-Intrusion Hotplug & Safe Read-Only Queries**: Reacts to `WM_DEVICECHANGE` and sleep/resume events automatically, alerts once on low battery, and strictly avoids blind undocumented hardware writes.
 
 ---
 
-## 30 Built-In Protocols
+## 31 Built-In Protocols
 
 ### Wireless Mice & Keyboards (Domestic & Enthusiast Ecosystems)
 
@@ -85,36 +85,37 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 | 8 | **AJAZZ / AULA / NuPhy / Lofree / GANSS / VGN** | AJAZZ AK820 Pro / MAX & AJ200, AULA F108 / F87 / MINI60 HE, EWEADN, GANSS GS3075T, NuPhy IO, Lofree Flow Lite84, VGN V98Pro V4 |
 | 9 | **CompX / AULA / Leobog 2.4G Keyboards** | AULA F75 / F87 Pro / F99, Leobog Hi75C Pro (`3554:FA09` 20-byte HID) |
 | 10 | **Keychron / SKN / Akko / Wobkey** | Keychron & SKN Ultra-Link 8K, Nape Pro, VGN Keychron platform, Akko 8K / Wobkey / Telink (`0xFF1C:0x0092`) |
-| 11 | **Rapoo** | VT9 Pro V2, VT7 / VT3 / VT9 Gen 2 (Nordic), V700DIY-98 |
-| 12 | **CHERRY** | CHERRY MX 3.0S Wireless, PIXIU 75 |
+| 11 | **RongYuan / AUSDOM / Akko / MonsGeek** | AUSDOM 98Pro (`3151:4021`), Akko, MonsGeek & compatible `VID 3151` tri-mode keyboards (`0xFFFF:0x0002` Feature `0xF7` / `0x82`) |
+| 12 | **Rapoo** | VT9 Pro V2, VT7 / VT3 / VT9 Gen 2 (Nordic), V700DIY-98 |
+| 13 | **CHERRY** | CHERRY MX 3.0S Wireless, PIXIU 75 |
 
 ### Wireless Gamepads
 
 | # | Protocol Module | Covered Brands & Models |
 | :-: | :--- | :--- |
-| 13 | **Flydigi** | Vader 4 / 5 Pro, Apex 4 / 5 / 6 (read-only `GET_INFO`, does not hijack Space Station) |
-| 14 | **GameSir** | Nova 2 / Nova 2 Lite (`0xFF7A`), Cyclone 2 (`0xFFF0`) |
-| 15 | **Betop** | Kunpeng 20 (`BTP-KP20EB`) & compatible `VID 20BC` receivers |
-| 16 | **8BitDo** | Ultimate 2 (2.4G / Bluetooth / D-Input), Ultimate 3 (no mode switching) |
-| 17 | **Nintendo Switch** | Switch Pro Controller (incl. compatible clones), Joy-Con (L/R) |
-| 18 | **Xbox Wireless** | Native `xinput1_4.dll` controller battery polling |
+| 14 | **Flydigi** | Vader 4 / 5 Pro, Apex 4 / 5 / 6 (read-only `GET_INFO`, does not hijack Space Station) |
+| 15 | **GameSir** | Nova 2 / Nova 2 Lite (`0xFF7A`), Cyclone 2 (`0xFFF0`) |
+| 16 | **Betop** | Kunpeng 20 (`BTP-KP20EB`) & compatible `VID 20BC` receivers |
+| 17 | **8BitDo** | Ultimate 2 (2.4G / Bluetooth / D-Input), Ultimate 3 (no mode switching) |
+| 18 | **Nintendo Switch** | Switch Pro Controller (incl. compatible clones), Joy-Con (L/R) |
+| 19 | **Xbox Wireless** | Native `xinput1_4.dll` controller battery polling |
 
 ### Wireless Headsets, Global Peripherals & System Power
 
 | # | Protocol Module | Covered Brands & Models |
 | :-: | :--- | :--- |
-| 19 | **Edifier HECATE** | HECATE G5 Max / Dock Edition / G5 MAX v2 (`VID 35BB`, throttled wake) |
-| 20 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2 (PC & Xbox), Skullcandy PLYR / 720 (native Airoha RACE) |
-| 21 | **Logitech HID++ 2.0** | Lightspeed / Bolt / Unifying mice, keyboards & headsets with voltage-curve fallback |
-| 22 | **Razer Wireless** | 91-byte Feature Report protocol (25+ models + generic auto-probing) |
-| 23 | **SteelSeries** | Arctis Nova 7 / 3 / Pro, classic Arctis 7 / 1 / 9 / Pro, Aerox, Rival, Prime |
-| 24 | **ASUS ROG** | Harpe, Keris, Gladius III, Chakram X, OMNI Receiver, Azoth |
-| 25 | **Corsair** | VOID / HS70, Bragi headsets (VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX), Slipstream mice & K65 PLUS |
-| 26 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2, Pulsefire Haste 2 |
-| 27 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds (L/R/Case), PULSE 3D / Gold, DualSense / Edge, DualShock 4 |
-| 28 | **Windows Bluetooth PnP** | All Bluetooth devices reporting `DEVPKEY_Bluetooth_Battery` |
-| 29 | **Standard USB HID & UPS** | USB HID Battery Strength (`0x06:0x20`), Battery System (`0x85:0x66`), APC / CyberPower / Santak USB UPS |
-| 30 | **System Laptop Battery** | Optional built-in Windows laptop battery toggle |
+| 20 | **Edifier HECATE** | HECATE G5 Max / Dock Edition / G5 MAX v2 (`VID 35BB`, throttled wake) |
+| 21 | **Audeze / Skullcandy** | Audeze Maxwell / Maxwell 2 (PC & Xbox), Skullcandy PLYR / 720 (native Airoha RACE) |
+| 22 | **Logitech HID++ 2.0** | Lightspeed / Bolt / Unifying mice, keyboards & headsets with voltage-curve fallback |
+| 23 | **Razer Wireless** | 91-byte Feature Report protocol (25+ models + generic auto-probing) |
+| 24 | **SteelSeries** | Arctis Nova 7 / 3 / Pro, classic Arctis 7 / 1 / 9 / Pro, Aerox, Rival, Prime |
+| 25 | **ASUS ROG** | Harpe, Keris, Gladius III, Chakram X, OMNI Receiver, Azoth |
+| 26 | **Corsair** | VOID / HS70, Bragi headsets (VOID v2 / HS80 / HS80 MAX / Virtuoso SE·XT·MAX), Slipstream mice & K65 PLUS |
+| 27 | **HyperX** | Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2, Pulsefire Haste 2 |
+| 28 | **Sony INZONE & PlayStation** | INZONE H5 / H9 / H9 II / Buds (L/R/Case), PULSE 3D / Gold, DualSense / Edge, DualShock 4 |
+| 29 | **Windows Bluetooth PnP** | All Bluetooth devices reporting `DEVPKEY_Bluetooth_Battery` |
+| 30 | **Standard USB HID & UPS** | USB HID Battery Strength (`0x06:0x20`), Battery System (`0x85:0x66`), APC / CyberPower / Santak USB UPS |
+| 31 | **System Laptop Battery** | Optional built-in Windows laptop battery toggle |
 
 ---
 
@@ -122,10 +123,10 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
-- **`VoltDock-v2.2.0-win-x64-setup-singlefile.exe`** (~67.6 MB, **Recommended**): Clean 3-file Windows installer (`VoltDock.exe` + uninstaller, ~76.5 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
-- **`VoltDock-v2.2.0-win-x64-setup-appdir.exe`** (~51.4 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
-- **`VoltDock-v2.2.0-win-x64-portable.exe`** (~692 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
-- **`VoltDock-v2.2.0-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
+- **`VoltDock-v2.2.1-win-x64-setup-singlefile.exe`** (~67.6 MB, **Recommended**): Clean 3-file Windows installer (`VoltDock.exe` + uninstaller, ~76.5 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
+- **`VoltDock-v2.2.1-win-x64-setup-appdir.exe`** (~51.4 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
+- **`VoltDock-v2.2.1-win-x64-portable.exe`** (~692 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+- **`VoltDock-v2.2.1-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
 
 ### Command-Line Flags
 
@@ -154,9 +155,9 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # Windows Installers (requires Inno Setup 6)
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.1 /DMyAppTag=v2.2.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---
@@ -164,7 +165,7 @@ iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir
 ## Inspiration & Credits
 
 - Core concept, taskbar-inline docking placement, and single-click flyout / double-click control center workflow inspired by **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)** (BatteryBar Device Edition).
-- **VoltDock** is an independent clean-room `.NET 10 LTS + WPF` implementation featuring three live desktop themes, a custom WPF context menu, and 30 modular wireless protocol engines.
+- **VoltDock** is an independent clean-room `.NET 10 LTS + WPF` implementation featuring three live desktop themes, a custom WPF context menu, and 31 modular wireless protocol engines.
 - Special thanks to [thehiddenonelty](https://github.com/thehiddenonelty) and the open-source hardware community — including [battery-hub](https://github.com/battery-hub/battery-hub), [libsdl-org/SDL](https://github.com/libsdl-org/SDL), [oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery), [pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering), and [AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) — for documenting read-only HID battery specifications under MIT / zlib licenses.
 
 ## License

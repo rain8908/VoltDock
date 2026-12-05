@@ -1,9 +1,28 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 
 namespace VoltDock.Native
 {
+    internal readonly struct ChildWindowInfo
+    {
+        internal readonly IntPtr Handle;
+        internal readonly IntPtr ParentHandle;
+        internal readonly string ClassName;
+        internal readonly string ParentClassName;
+        internal readonly Rectangle Bounds;
+
+        internal ChildWindowInfo(IntPtr handle, IntPtr parentHandle, string className, string parentClassName, Rectangle bounds)
+        {
+            Handle = handle;
+            ParentHandle = parentHandle;
+            ClassName = className;
+            ParentClassName = parentClassName;
+            Bounds = bounds;
+        }
+    }
+
     internal static class WindowNative
     {
         [StructLayout(LayoutKind.Sequential)]
@@ -115,6 +134,47 @@ namespace VoltDock.Native
             return 1.0;
         }
 
+        internal static List<ChildWindowInfo> EnumVisibleChildren(IntPtr parentHwnd)
+        {
+            var list = new List<ChildWindowInfo>();
+            if (parentHwnd == IntPtr.Zero)
+            {
+                return list;
+            }
+
+            EnumChildWindows(parentHwnd, (hwnd, _) =>
+            {
+                if (!IsWindowVisible(hwnd))
+                {
+                    return true;
+                }
+                if (!GetWindowRect(hwnd, out NativeRect raw))
+                {
+                    return true;
+                }
+                Rectangle rect = raw.ToRectangle();
+                if (rect.Width <= 1 || rect.Height <= 1)
+                {
+                    return true;
+                }
+
+                IntPtr directParent = GetParent(hwnd);
+                string cls = ReadClassName(hwnd);
+                string pcls = directParent != IntPtr.Zero ? ReadClassName(directParent) : string.Empty;
+                list.Add(new ChildWindowInfo(hwnd, directParent, cls, pcls, rect));
+                return true;
+            }, IntPtr.Zero);
+
+            return list;
+        }
+
+        private static string ReadClassName(IntPtr hwnd)
+        {
+            var sb = new System.Text.StringBuilder(128);
+            int len = GetClassName(hwnd, sb, sb.Capacity);
+            return len > 0 ? sb.ToString(0, len) : string.Empty;
+        }
+
         private static IntPtr GetWindowLongPtrCompat(IntPtr hWnd, int nIndex)
         {
             return IntPtr.Size == 8 ? GetWindowLongPtr64(hWnd, nIndex) : new IntPtr(GetWindowLong32(hWnd, nIndex));
@@ -166,6 +226,17 @@ namespace VoltDock.Native
 
         [DllImport("user32.dll", EntryPoint = "SetWindowLongPtr")]
         private static extern IntPtr SetWindowLongPtr64(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumChildWindows(IntPtr hWndParent, EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetParent(IntPtr hWnd);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
 
         [DllImport("user32.dll")]
         private static extern uint GetDpiForWindow(IntPtr hWnd);

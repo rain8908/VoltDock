@@ -13,14 +13,15 @@ namespace VoltDock.Protocols
         {
             "keyboard", "kbd", "varmilo", "minilo", "keychron", "nuphy", "hhkb", "mx keys", "k380", "k580", "k860",
             "anne pro", "akko", "monsgeek", "leopold", "filco", "lofree", "iqunix", "magic keyboard",
-            "aula", "ajazz", "ganss", "wobkey", "rainy75", "royal kludge", "狼蛛", "黑爵", "洛斐", "高斯", "键盘"
+            "aula", "ajazz", "ganss", "wobkey", "rainy75", "royal kludge", "ausdom", "hola",
+            "狼蛛", "黑爵", "洛斐", "高斯", "阿斯盾", "键盘"
         };
 
         private static readonly string[] MouseKeywords =
         {
             "mouse", "mx master", "mx anywhere", "mx vertical", "mx ergo", "g304", "g305", "g604", "pro x",
             "viper", "deathadder", "basilisk", "orochi", "pulsar", "atk", "vxe", "vgn", "lamzu", "magic mouse", "trackpad",
-            "wlmouse", "darmoshark", "mchose", "attack shark", "delux", "dareu", "zaopin", "bloody", "waizowl",
+            "wlmouse", "darmoshark", "mchose", "attack shark", "delux", "dareu", "zaopin", "bloody", "waizowl", "md190",
             "万灵", "达摩鲨", "迈从", "攻击鲨", "多彩", "达尔优", "血手幽灵", "鼠标"
         };
 

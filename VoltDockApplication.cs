@@ -339,7 +339,8 @@ namespace VoltDock
             if (primary == null) return;
 
             DrawingRect workArea = primary.WorkingArea;
-            double dpiScale = WindowNative.GetDpiScale(_strip.Handle);
+            IntPtr taskbarHwnd = WindowNative.FindWindow("Shell_TrayWnd", null);
+            double dpiScale = WindowNative.GetDpiScale(taskbarHwnd != IntPtr.Zero ? taskbarHwnd : _strip.Handle);
 
             bool fullscreen = WindowNative.IsFullscreenActive(
                 primary.Bounds,
@@ -364,22 +365,37 @@ namespace VoltDock
 
             if (hasDevices && _prefs.DockMode == DockMode.TaskbarInline && !fullscreen)
             {
+                int marginPx = Math.Max(4, (int)Math.Round(7 * dpiScale));
                 TaskbarBandSnapshot? band = TaskbarDockLocator.CaptureBand(primary.Bounds, stripPx);
                 if (band != null)
                 {
                     double sinceScanSec = (DateTime.UtcNow - _lastDockScanUtc).TotalSeconds;
                     if (!_inspectingTaskbar && (!band.MatchesGeometry(_lastDockSnapshot) || sinceScanSec >= 2.0) && sinceScanSec > 0.35)
                     {
-                        InspectTaskbarSlotAsync(band, stripPx, Math.Max(4, (int)Math.Round(7 * dpiScale)));
+                        InspectTaskbarSlotAsync(band, stripPx, marginPx);
                     }
 
                     if (_lastScannedStripSize == stripPx
-                        && band.MatchesGeometry(_lastDockSnapshot)
                         && _lastDockSnapshot?.DockPosition != null
                         && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 6.0)
                     {
-                        posPx = _lastDockSnapshot.DockPosition.Value;
-                        dockedInline = true;
+                        if (band.MatchesGeometry(_lastDockSnapshot))
+                        {
+                            posPx = _lastDockSnapshot.DockPosition.Value;
+                            dockedInline = true;
+                        }
+                        else if (band.TaskbarHandle == _lastDockSnapshot.TaskbarHandle
+                            && band.BandBounds == _lastDockSnapshot.BandBounds
+                            && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 2.0)
+                        {
+                            // Smoothly step leftward if the tray/right-side widgets expanded while async UIA rescan runs
+                            int safeX = Math.Min(_lastDockSnapshot.DockPosition.Value.X, band.TrayBounds.Left - marginPx - stripPx.Width);
+                            if (safeX >= band.BandBounds.Left + band.BandBounds.Width / 2)
+                            {
+                                posPx = new DrawingPoint(safeX, _lastDockSnapshot.DockPosition.Value.Y);
+                                dockedInline = true;
+                            }
+                        }
                     }
                 }
             }
