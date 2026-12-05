@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 using Microsoft.Win32.SafeHandles;
 using VoltDock.Models;
 using VoltDock.Native;
@@ -66,6 +67,113 @@ namespace VoltDock.Protocols
             DiagnosticsLog.Add($"{label}: no valid reply (unmatched={unmatched})");
             reply = null;
             return null;
+        }
+
+        internal static void DrainInput(SafeFileHandle handle, int inputLength, int maxFrames = 8)
+        {
+            if (inputLength <= 0) return;
+            byte[] discard = new byte[inputLength];
+            for (int i = 0; i < maxFrames; i++)
+            {
+                if (HidNative.Transfer(handle, discard, write: false, 15) <= 0)
+                {
+                    break;
+                }
+            }
+        }
+
+        internal static T? ExchangeFeature<T>(
+            SafeFileHandle handle,
+            byte[]? request,
+            byte replyReportId,
+            int featureLength,
+            Func<byte[], T?> parser,
+            int waitMs = 45,
+            int attempts = 5) where T : struct
+        {
+            if (featureLength <= 0) return null;
+            if (request != null && !HidNative.HidD_SetFeature(handle, request, request.Length))
+            {
+                return null;
+            }
+
+            byte[] reply = new byte[featureLength];
+            for (int i = 0; i < Math.Max(1, attempts); i++)
+            {
+                if (waitMs > 0) Thread.Sleep(waitMs);
+                Array.Clear(reply, 0, reply.Length);
+                reply[0] = replyReportId;
+                if (!HidNative.HidD_GetFeature(handle, reply, reply.Length))
+                {
+                    continue;
+                }
+                T? parsed = parser(reply);
+                if (parsed.HasValue)
+                {
+                    return parsed;
+                }
+            }
+            return null;
+        }
+
+        internal static T? ExchangeFeatureToInput<T>(
+            SafeFileHandle handle,
+            byte[] request,
+            int inputLength,
+            Func<byte[], int, T?> parser,
+            int timeoutMs = 600) where T : struct
+        {
+            if (inputLength <= 0) return null;
+            DrainInput(handle, inputLength);
+            if (!HidNative.HidD_SetFeature(handle, request, request.Length))
+            {
+                return null;
+            }
+            return ReceiveTyped(handle, inputLength, timeoutMs, parser);
+        }
+
+        internal static T? ReceiveTyped<T>(
+            SafeFileHandle handle,
+            int inputLength,
+            int timeoutMs,
+            Func<byte[], int, T?> parser) where T : struct
+        {
+            if (inputLength <= 0) return null;
+            byte[] buf = new byte[inputLength];
+            var sw = Stopwatch.StartNew();
+            while (sw.ElapsedMilliseconds < timeoutMs)
+            {
+                int remaining = Math.Max(1, timeoutMs - (int)sw.ElapsedMilliseconds);
+                int read = HidNative.Transfer(handle, buf, write: false, Math.Min(remaining, 140));
+                if (read <= 0)
+                {
+                    continue;
+                }
+                T? parsed = parser(buf, read);
+                if (parsed.HasValue)
+                {
+                    return parsed;
+                }
+            }
+            return null;
+        }
+
+        internal static int InterpolateVoltage(int millivolts, (int Mv, int Pct)[] curveDesc)
+        {
+            if (curveDesc.Length == 0) return 0;
+            if (millivolts >= curveDesc[0].Mv) return curveDesc[0].Pct;
+            if (millivolts <= curveDesc[^1].Mv) return curveDesc[^1].Pct;
+            for (int i = 0; i < curveDesc.Length - 1; i++)
+            {
+                var hi = curveDesc[i];
+                var lo = curveDesc[i + 1];
+                if (millivolts <= hi.Mv && millivolts >= lo.Mv)
+                {
+                    double ratio = (double)(millivolts - lo.Mv) / Math.Max(1, hi.Mv - lo.Mv);
+                    return Math.Clamp((int)Math.Round(lo.Pct + ratio * (hi.Pct - lo.Pct)), 0, 100);
+                }
+            }
+            return 0;
         }
 
         internal static void AddOrPreferWired(List<BatteryReading> output, BatteryReading reading)

@@ -63,7 +63,7 @@ namespace VoltDock.Services
         public static string RunAndWriteReport(string? outputPath = null)
         {
             string targetPath = outputPath ?? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "VoltDock-Diagnostics.txt");
-            BeginSession("VoltDock 2.1.0 - Peripheral Battery Diagnostics");
+            BeginSession("VoltDock 2.2.0 - Peripheral Battery Diagnostics");
             try
             {
                 var snapshot = new ScanContext(HidNative.Discover(), includeSystemBattery: true);

@@ -39,20 +39,25 @@ namespace VoltDock.Protocols
         };
 
         public string Id => "sony";
-        public string DisplayName => "Sony INZONE & PlayStation 手柄";
+        public string DisplayName => "Sony INZONE / PULSE 3D / PlayStation";
         public string Category => "耳机 / 手柄";
-        public string CoverageSummary => "INZONE H5 / H9 无线耳机、PS5 DualSense / Edge、PS4 DualShock 4 (USB & 蓝牙)";
+        public string CoverageSummary => "INZONE H5 / H9 / H9 II / Buds、PULSE 3D / Gold、DualSense / Edge / DualShock 4 (USB & 蓝牙)";
+
+        private static readonly Dictionary<string, (int? Capacity, bool Charging, bool Connected)> Pulse3DCache =
+            new Dictionary<string, (int?, bool, bool)>(StringComparer.OrdinalIgnoreCase);
 
         public void Scan(ScanContext context, List<BatteryReading> output)
         {
-            ScanInzoneH5(context, output);
+            ScanInzoneHid(context, output);
             ScanInzoneH9Serial(output);
+            ScanPulse3D(context, output);
             ScanPlayStationControllers(context, output);
         }
 
-        private static void ScanInzoneH5(ScanContext context, List<BatteryReading> output)
+        private static void ScanInzoneHid(ScanContext context, List<BatteryReading> output)
         {
-            foreach (HidInterfaceInfo iface in context.HidInterfaces.Where(i => i.Matches("054c", "0ebf")))
+            foreach (HidInterfaceInfo iface in context.HidInterfaces.Where(i =>
+                i.Matches("054c", "0ebf") || i.Matches("054c", "0fa8") || i.Matches("054c", "0ec2")))
             {
                 using SafeFileHandle handle = HidNative.Open(iface.Path, overlapped: true);
                 if (handle.IsInvalid || !HidNative.TryGetCaps(handle, out HidCapsInfo caps))
@@ -64,30 +69,114 @@ namespace VoltDock.Protocols
                     continue;
                 }
 
+                bool isBuds = iface.Pid.Equals("0ec2", StringComparison.OrdinalIgnoreCase);
+                bool isH9II = iface.Pid.Equals("0fa8", StringComparison.OrdinalIgnoreCase);
+
                 ushort tx = (ushort)Interlocked.Increment(ref _h5Transaction);
-                byte[] req = BuildInzoneH5Request(tx, caps.OutputLength);
+                byte[] req = BuildInzoneH5Request(tx, Math.Max(64, caps.OutputLength));
                 if (HidNative.Transfer(handle, req, write: true, 450) != req.Length)
                 {
                     continue;
                 }
 
-                int? level = ProtocolHelpers.ReceiveHid(handle, caps.InputLength, 1450, "Sony INZONE H5", (d, c) => ParseInzoneH5Response(d, c, tx), out _);
+                if (isBuds)
+                {
+                    var buds = ProtocolHelpers.ReceiveTyped(handle, caps.InputLength, 1450, (d, c) => ParseInzoneBudsResponse(d, c, tx));
+                    if (buds.HasValue)
+                    {
+                        int? minEarbud = (buds.Value.Left, buds.Value.Right) switch
+                        {
+                            (int l, int r) => Math.Min(l, r),
+                            (int l, null) => l,
+                            (null, int r) => r,
+                            _ => null
+                        };
+                        if (minEarbud.HasValue)
+                        {
+                            var parts = new List<string>(3);
+                            if (buds.Value.Left.HasValue) parts.Add($"左 {buds.Value.Left.Value}%");
+                            if (buds.Value.Right.HasValue) parts.Add($"右 {buds.Value.Right.Value}%");
+                            if (buds.Value.Case.HasValue) parts.Add($"盒 {buds.Value.Case.Value}%");
+                            context.Claim(iface.Path);
+                            output.Add(new BatteryReading(
+                                id: $"sony:inzone-buds:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                                name: "INZONE Buds",
+                                brand: "Sony",
+                                protocolName: "Sony INZONE HID",
+                                kind: DeviceKind.Headset,
+                                percent: minEarbud.Value,
+                                isCharging: false,
+                                isEstimated: false,
+                                statusText: string.Join(" / ", parts),
+                                linkText: "2.4 GHz"));
+                            return;
+                        }
+                    }
+                    continue;
+                }
+
+                int? level = ProtocolHelpers.ReceiveHid(handle, caps.InputLength, 1450, isH9II ? "Sony INZONE H9 II" : "Sony INZONE H5",
+                    (d, c) => ParseInzoneH5Response(d, c, tx), out byte[]? reply);
                 if (level.HasValue)
                 {
+                    bool charging = reply != null && reply.Length > 13 && reply[13] != 0;
                     context.Claim(iface.Path);
                     output.Add(new BatteryReading(
-                        id: $"sony:inzone-h5:{ProtocolHelpers.DeviceUniqueKey(iface)}",
-                        name: "INZONE H5",
+                        id: $"sony:{(isH9II ? "inzone-h9ii" : "inzone-h5")}:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                        name: isH9II ? "INZONE H9 II" : "INZONE H5",
                         brand: "Sony",
                         protocolName: "Sony INZONE HID",
                         kind: DeviceKind.Headset,
                         percent: level.Value,
-                        isCharging: false,
+                        isCharging: charging,
                         isEstimated: false,
-                        statusText: "已连接",
+                        statusText: charging ? "充电中" : "已连接",
                         linkText: "2.4 GHz"));
                     return;
                 }
+            }
+        }
+
+        private static void ScanPulse3D(ScanContext context, List<BatteryReading> output)
+        {
+            foreach (HidInterfaceInfo iface in context.HidInterfaces.Where(i =>
+                i.Matches("054c", "0d5e") || i.Matches("12ba", "0035") || i.Matches("12ba", "0050")))
+            {
+                using SafeFileHandle handle = HidNative.Open(iface.Path, overlapped: true);
+                if (handle.IsInvalid || !HidNative.TryGetCaps(handle, out HidCapsInfo caps)) continue;
+                if (caps.UsagePage != 0xFF01 || caps.Usage != 0x0020 || caps.InputLength < 8) continue;
+
+                Pulse3DCache.TryGetValue(iface.Path, out var state);
+
+                byte[] report = new byte[Math.Max(8, caps.InputLength)];
+                report[0] = 0xB0;
+                if (HidNative.HidD_GetInputReport(handle, report, report.Length))
+                {
+                    state = MergePulse3DReport(state, report, report.Length);
+                }
+
+                byte[] queued = new byte[caps.InputLength];
+                if (HidNative.Transfer(handle, queued, write: false, 60) >= 8)
+                {
+                    state = MergePulse3DReport(state, queued, queued.Length);
+                }
+
+                Pulse3DCache[iface.Path] = state;
+                if (!state.Connected || !state.Capacity.HasValue || state.Capacity.Value < 1) continue;
+
+                string fallback = iface.Matches("054c", "0d5e") ? "Sony PULSE 3D" : "Sony Gold / Platinum 无线耳机";
+                context.Claim(iface.Path);
+                output.Add(new BatteryReading(
+                    id: $"sony:pulse3d:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                    name: ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), fallback),
+                    brand: "Sony",
+                    protocolName: "Sony PULSE HID",
+                    kind: DeviceKind.Headset,
+                    percent: state.Capacity.Value,
+                    isCharging: state.Charging,
+                    isEstimated: false,
+                    statusText: state.Charging ? "充电中" : "已读取",
+                    linkText: "2.4 GHz"));
             }
         }
 
@@ -334,6 +423,46 @@ namespace VoltDock.Protocols
             charging = cable && !full;
             if (full) return 100;
             return Math.Min(100, steps * 10);
+        }
+
+        public static (int? Left, int? Right, int? Case)? ParseInzoneBudsResponse(byte[] report, int count, ushort transaction)
+        {
+            if (report == null || count < 20 || report[0] != 0x02 || report[9] != 0x04 || report[10] != 0x10)
+            {
+                return null;
+            }
+            if ((report[11] | (report[12] << 8)) != transaction)
+            {
+                return null;
+            }
+
+            int sum = 0;
+            for (int i = 5; i < 19; i++) sum += report[i];
+            if ((byte)sum != report[19])
+            {
+                return null;
+            }
+
+            int? left = report[14] <= 100 ? report[14] : null;
+            int? right = report[16] <= 100 ? report[16] : null;
+            int? box = report[18] <= 100 ? report[18] : null;
+            return (left, right, box);
+        }
+
+        public static (int? Capacity, bool Charging, bool Connected) MergePulse3DReport(
+            (int? Capacity, bool Charging, bool Connected) prev, byte[] frame, int count)
+        {
+            if (frame == null || count < 8 || frame[0] != 0xB0) return prev;
+            bool connected = (frame[4] & 0x08) != 0;
+            if (frame[3] == 0x80)
+            {
+                return (prev.Capacity, true, connected);
+            }
+            if (frame[3] > 100)
+            {
+                return prev;
+            }
+            return (frame[3], false, connected);
         }
     }
 }

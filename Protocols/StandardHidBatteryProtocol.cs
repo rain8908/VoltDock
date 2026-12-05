@@ -10,9 +10,9 @@ namespace VoltDock.Protocols
     public sealed class StandardHidBatteryProtocol : IBatteryProtocol
     {
         public string Id => "standard-hid";
-        public string DisplayName => "标准 USB HID 电池";
+        public string DisplayName => "标准 USB HID 电池 / UPS";
         public string Category => "通用外设";
-        public string CoverageSummary => "标准 HID Battery Strength (0x06:0x20) 与 HID Battery System (0x85:0x66) 特性报告";
+        public string CoverageSummary => "标准 HID Battery Strength (0x06:0x20)、HID Battery System (0x85:0x66) 与 APC/CyberPower/山特 USB UPS";
 
         public void Scan(ScanContext context, List<BatteryReading> output)
         {
@@ -45,23 +45,28 @@ namespace VoltDock.Protocols
 
                 seen.Add(id);
                 string name = HidNative.ReadProductName(iface.Path) ?? PnpNative.DeviceName(iface.DevNode) ?? "USB 外设";
-                if (kind == DeviceKind.Generic)
+                bool isUps = name.IndexOf("UPS", StringComparison.OrdinalIgnoreCase) >= 0
+                    || name.IndexOf("APC", StringComparison.OrdinalIgnoreCase) >= 0
+                    || name.IndexOf("CyberPower", StringComparison.OrdinalIgnoreCase) >= 0
+                    || name.IndexOf("SANTAK", StringComparison.OrdinalIgnoreCase) >= 0
+                    || name.IndexOf("EATON", StringComparison.OrdinalIgnoreCase) >= 0;
+                if (kind == DeviceKind.Generic && !isUps)
                 {
                     kind = BluetoothPnpProtocol.InferDeviceKind(name);
                 }
 
-                DiagnosticsLog.Add($"Standard HID: {name} => {level.Value}%");
+                DiagnosticsLog.Add($"Standard HID: {name} => {level.Value}% (ups={isUps})");
                 output.Add(new BatteryReading(
                     id: id,
                     name: name,
-                    brand: "标准 HID",
-                    protocolName: "Standard HID",
+                    brand: isUps ? "USB UPS" : "标准 HID",
+                    protocolName: isUps ? "HID Power UPS" : "Standard HID",
                     kind: kind,
                     percent: level.Value,
                     isCharging: false,
                     isEstimated: false,
                     statusText: "已读取",
-                    linkText: "USB HID"));
+                    linkText: isUps ? "USB UPS" : "USB HID"));
             }
         }
     }

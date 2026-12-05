@@ -198,6 +198,148 @@ namespace VoltDock.Services
             demoPrefs.SetTheme(UiTheme.Telemetry);
             Check("Preferences theme switching", demoPrefs.Theme == UiTheme.Telemetry);
 
+            // 17. Protocol registry & v2.2 domestic + global protocol parser tests
+            Check("30 protocols registered", ProtocolRegistry.All.Length == 30);
+
+            // Flydigi (Vader 4/5 Pro & Apex 6)
+            byte[] fdVader = { 0x00, 0x5A, 0xA5, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0x14 };
+            var fdV = FlydigiProtocol.ParseResponse(fdVader, fdVader.Length, isApex6: false);
+            Check("Flydigi Vader 80% charging", fdV.HasValue && fdV.Value.Percent == 80 && fdV.Value.IsCharging);
+            byte[] fdApex6 = { 0x5A, 0xA5, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0x07 };
+            var fdA = FlydigiProtocol.ParseResponse(fdApex6, fdApex6.Length, isApex6: true);
+            Check("Flydigi Apex 6 70%", fdA.HasValue && fdA.Value.Percent == 70 && !fdA.Value.IsCharging);
+
+            // GameSir (Nova 2 Lite & Cyclone 2)
+            byte[] gsNova = new byte[20]; gsNova[0] = 0x00; gsNova[1] = 0x01; gsNova[19] = 84;
+            var gsN = GameSirProtocol.ParseNova2Response(gsNova, gsNova.Length);
+            Check("GameSir Nova 2 Lite 84%", gsN.HasValue && gsN.Value.Percent == 84 && !gsN.Value.IsCharging);
+            gsNova[19] = 0xFF;
+            var gsNC = GameSirProtocol.ParseNova2Response(gsNova, gsNova.Length);
+            Check("GameSir Nova 2 Lite charging", gsNC.HasValue && !gsNC.Value.Percent.HasValue && gsNC.Value.IsCharging);
+            byte[] gsCyc = new byte[37]; gsCyc[0] = 0x12; gsCyc[35] = 1; gsCyc[36] = 63;
+            var gsC = GameSirProtocol.ParseCyclone2StateReport(gsCyc, gsCyc.Length);
+            Check("GameSir Cyclone 2 63% charging", gsC.HasValue && gsC.Value.Percent == 63 && gsC.Value.IsCharging);
+
+            // Betop KP20
+            byte[] betopChg = { 0x02, 0x15, 0x64, 0x00, 0x51 };
+            var bt1 = BetopProtocol.ParseStatusReport(betopChg, betopChg.Length);
+            Check("Betop KP20 100% charging", bt1.HasValue && bt1.Value.Percent == 100 && bt1.Value.IsCharging);
+            byte[] betopDis = { 0x02, 0x15, 0x4E, 0x00, 0x50 };
+            var bt2 = BetopProtocol.ParseStatusReport(betopDis, betopDis.Length);
+            Check("Betop KP20 78% discharging", bt2.HasValue && bt2.Value.Percent == 78 && !bt2.Value.IsCharging);
+
+            // 8BitDo (D-Input & Ultimate 2 2.4G dongle)
+            byte[] ebdD = new byte[15]; ebdD[0] = 0x01; ebdD[14] = 0xC8; // 0x80 | 72
+            var ebd1 = EightBitDoProtocol.ParseDInputReport(ebdD, ebdD.Length);
+            Check("8BitDo D-Input 72% charging", ebd1.HasValue && ebd1.Value.Percent == 72 && ebd1.Value.IsCharging);
+            byte[] ebdId = new byte[24]; ebdId[0] = 0x02; ebdId[1] = 0x04; ebdId[5] = 0x01; ebdId[22] = 0x13; ebdId[23] = 0x60;
+            Check("8BitDo 310B Ultimate 2 detect", EightBitDoProtocol.ParseDongleDeviceType(ebdId, ebdId.Length) == 0x6013);
+            byte[] ebdU2 = new byte[19]; ebdU2[0] = 0x02; ebdU2[1] = 0x04; ebdU2[4] = 0x21; ebdU2[5] = 0x01; ebdU2[18] = 88;
+            var ebd2 = EightBitDoProtocol.ParseUltimate2DongleReport(ebdU2, ebdU2.Length);
+            Check("8BitDo Ultimate 2 dongle 88%", ebd2.HasValue && ebd2.Value.Percent == 88 && !ebd2.Value.IsCharging);
+
+            // Nintendo Switch / Joy-Con
+            byte[] swReq = NintendoSwitchProtocol.BuildDeviceInfoRequest(5, 49);
+            Check("Switch device info request", swReq.Length == 49 && swReq[0] == 0x01 && swReq[1] == 0x05 && swReq[10] == 0x02);
+            var swRep = NintendoSwitchProtocol.ParseInputReport(new byte[] { 0x21, 0x00, 0x70 }, 3);
+            Check("Switch Pro 75% charging", swRep.HasValue && swRep.Value.Percent == 75 && swRep.Value.IsCharging);
+
+            // Edifier HECATE G5 Max
+            var hecOk = EdifierHecateProtocol.ParseResponse(new byte[] { 0xD0, 0x35, 0xBB, 0x04, 0x00, 0x01, 88, 0x01 }, 8, 0xD0);
+            Check("HECATE G5 Max 88% charging", hecOk.HasValue && hecOk.Value.Percent == 88 && hecOk.Value.IsCharging && !hecOk.Value.IsOffline);
+            var hecOff = EdifierHecateProtocol.ParseResponse(new byte[] { 0xD0, 0x35, 0xBB, 0x04, 0x00, 0x00, 88, 0x00 }, 8, 0xD0);
+            Check("HECATE G5 Max offline detect", hecOff.HasValue && hecOff.Value.IsOffline);
+
+            // Audeze Maxwell / Skullcandy RACE
+            byte[] raceReq = AudezeRaceProtocol.BuildBatteryRequest(62);
+            Check("Audeze RACE request", raceReq.Length == 62 && raceReq[0] == 0x06 && raceReq[7] == 0xD6 && raceReq[8] == 0x0C);
+            var raceRep = AudezeRaceProtocol.ParseRaceReports(new[] { new byte[] { 0x07, 9, 0x80, 0x05, 0x5D, 0x05, 0x00, 0xD6, 0x0C, 0x00, 0x00, 74 } });
+            Check("Audeze RACE 74%", raceRep.HasValue && raceRep.Value.Percent == 74 && !raceRep.Value.IsOffline);
+
+            // Sinowealth (WLmouse / LAMZU / Glorious)
+            var wlRep = SinowealthMouseProtocol.ParseReply(new byte[] { 0x00, 0xA2, 0, 0x02, 0x02, 0, 0x83, 0x01, 96 }, false, "36a7");
+            Check("WLmouse 96% charging", wlRep.HasValue && wlRep.Value.Percent == 96 && wlRep.Value.IsCharging);
+            var lamzuOff = SinowealthMouseProtocol.ParseReply(new byte[] { 0x00, 0xA4, 0, 0x02, 0x02, 0, 0x83, 0, 0 }, false, "373e");
+            Check("LAMZU sleep detect", lamzuOff.HasValue && lamzuOff.Value.IsOffline);
+
+            // Beken passive broadcast (Attack Shark / Delux / Inphic)
+            var bkR1 = BekenMouseProtocol.ParseBroadcastFrame(new byte[] { 0x03, 0x10, 0x40, 0x01, 0x09 }, 5, "fa60");
+            Check("Beken R1 90%", bkR1.HasValue && bkR1.Value.Percent == 90 && !bkR1.Value.IsCharging);
+            var bk8k = BekenMouseProtocol.ParseBroadcastFrame(new byte[] { 0x03, 0x4E, 0x40, 0x03, 72 }, 5, "fa65");
+            Check("Beken 8K 72% charging", bk8k.HasValue && bk8k.Value.Percent == 72 && bk8k.Value.IsCharging);
+            Check("Beken lone 100% filtered", !BekenMouseProtocol.PickConfirmed(new[] { new BekenMouseProtocol.BatteryInfo(100, false) }).HasValue);
+
+            // Bloody (A4Tech)
+            var blOk = BloodyMouseProtocol.ParseStatusFrame(new byte[] { 0x06, 0x56, 82, 0x01 }, 4);
+            Check("Bloody 82% charging", blOk.HasValue && blOk.Value.Percent == 82 && blOk.Value.IsCharging);
+            var blOff = BloodyMouseProtocol.ParseStatusFrame(new byte[] { 0x06, 0x56, 0xFF, 0x00 }, 4);
+            Check("Bloody offline detect", blOff.HasValue && blOff.Value.IsOffline);
+
+            // Darmoshark / Waizowl / Delux M800
+            Check("Darmoshark Telink 77%", DarmosharkProtocol.ParseTelinkReply(new byte[] { 0x51, 0x06, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 77 }) == 77);
+            byte[] nordicA1 = new byte[64]; nordicA1[0] = 0x01; nordicA1[3] = 0x01; nordicA1[6] = 63; nordicA1[63] = 0x60;
+            Check("Waizowl/Darmoshark Nordic 0xA1 63%", DarmosharkProtocol.ParseNordicReply(nordicA1, 64) == 63);
+            byte[] m800 = new byte[20]; m800[0] = 0x0C; m800[2] = 0x20; m800[18] = 68; m800[19] = 1;
+            var dlx = DarmosharkProtocol.ParseDeluxM800Reply(m800);
+            Check("Delux M800 68% charging", dlx.HasValue && dlx.Value.Percent == 68 && dlx.Value.IsCharging);
+
+            // YJX (VGN Y2 / MCHOSE G3 A)
+            var yjx = YjxMouseProtocol.ParseBatteryReply(new byte[] { 0x00, 0xAA, 0x30, 0, 0, 0, 0, 0, 0, 84, 0x01 }, 11);
+            Check("YJX 84% charging", yjx.HasValue && yjx.Value.Percent == 84 && yjx.Value.IsCharging);
+            Check("YJX G3A online status", YjxMouseProtocol.ParseStatusReply(new byte[] { 0x00, 0xAA, 0xED, 0, 0, 0, 0, 0, 0, 0x02 }, 10) == true);
+
+            // Domestic keyboards (SONiX / AJAZZ / AULA / Lofree / NuPhy / VGN)
+            var snx = DomesticKeyboardProtocol.ParseSonix2001Reply(new byte[] { 0x00, 0x20, 0x01, 0x00, 33 }, 5);
+            Check("SONiX 20 01 33%", snx.HasValue && snx.Value.Percent == 33);
+            var akBars = DomesticKeyboardProtocol.ParseAk820BarsReply(new byte[] { 0x00, 0x02, 0x00, 0x00, 0x40 }, 5);
+            Check("AJAZZ AK820 Pro 4 bars = 100%", akBars.HasValue && akBars.Value.Percent == 100 && akBars.Value.IsEstimated);
+            byte[] snxInfo = new byte[28]; snxInfo[0] = 0x00; snxInfo[1] = 0x55; snxInfo[2] = 0x10; snxInfo[26] = 79; snxInfo[27] = 1;
+            var snxI = DomesticKeyboardProtocol.ParseSonixDeviceInfoReply(snxInfo, 28);
+            Check("SONiX Info 79% charging", snxI.HasValue && snxI.Value.Percent == 79 && snxI.Value.IsCharging);
+            byte[] lofReq = DomesticKeyboardProtocol.BuildLofreeFrame(0x04);
+            Check("Lofree checksum 0xC9", lofReq[16] == 0xC9);
+            var lofRep = DomesticKeyboardProtocol.ParseLofreeBatteryReply(new byte[] { 0x08, 0x04, 0, 0, 0, 0x80, 91, 1 }, 8);
+            Check("Lofree 91% charging", lofRep.HasValue && lofRep.Value.Percent == 91 && lofRep.Value.IsCharging);
+            byte[] aj200 = new byte[21]; aj200[0] = 0x0B; aj200[1] = 0x13; aj200[2] = 18; aj200[17] = 1; aj200[18] = 66;
+            var ajRep = DomesticKeyboardProtocol.ParseAjazzAj200Reply(aj200, 21);
+            Check("AJAZZ AJ200 66% charging", ajRep.HasValue && ajRep.Value.Percent == 66 && ajRep.Value.IsCharging);
+            var npRep = DomesticKeyboardProtocol.ParseNuphyBatteryReply(new byte[] { 0x00, 0xAA, 0x05, 0x00, 0xF9, 0x01, 0x20, 0x00, 0x00, 0xD8 }, 10, 0x20);
+            Check("NuPhy IO 88% charging", npRep.HasValue && npRep.Value.Percent == 88 && npRep.Value.IsCharging);
+            var v98Rep = DomesticKeyboardProtocol.ParseVgnV98Reply(new byte[] { 0x09, 0x87, 0x00, 0x00, 0x01, 0x00, 0x04, 73, 0x10 }, 9);
+            Check("VGN V98Pro V4 73% charging", v98Rep.HasValue && v98Rep.Value.Percent == 73 && v98Rep.Value.IsCharging);
+
+            // Keychron / SKN / Akko / Wobkey
+            byte[] kcRep = new byte[21]; kcRep[0] = 0xB4; kcRep[1] = 0x06; kcRep[20] = 0x80 | 85;
+            var kc1 = KeychronAkkoProtocol.ParseUltraLinkReply(kcRep, 21);
+            Check("Keychron Ultra-Link 85% charging", kc1.HasValue && kc1.Value.Percent == 85 && kc1.Value.IsCharging);
+            var kcPush = KeychronAkkoProtocol.ParseUltraLinkReply(new byte[] { 0xB6, 0xE2, 0x01, 0x01, 0x00, 0x55 }, 6);
+            Check("Keychron monitor push 85%", kcPush.HasValue && kcPush.Value.Percent == 85 && !kcPush.Value.IsCharging);
+            var akkoRep = KeychronAkkoProtocol.ParseAkkoReply(new byte[] { 0x04, 0, 0, 0x1A, 0, 0, 0, 0, 92, 1 }, 10);
+            Check("Akko/Wobkey 92% charging", akkoRep.HasValue && akkoRep.Value.Percent == 92 && akkoRep.Value.IsCharging);
+
+            // Expanded MCHOSE / ATK / Corsair / HyperX / Sony checks
+            var mcV9 = MchoseProtocol.ParseV9Pro2(new byte[] { 0x55, 0xAA, 0x01, 0, 0, 0x00, 0x01, 0x0B, 0x01, 0xC6 }, 10);
+            Check("MCHOSE V9 Pro 2 70% charging", mcV9.HasValue && mcV9.Value.Percent == 70 && mcV9.Value.IsCharging);
+            var mcQhw = MchoseProtocol.ParseKeyboardQhw(new byte[] { 0x4D, 1, 3, 2, 4, 9, 0, 3, 1, 84 }, 10);
+            Check("MCHOSE K87 V3 QHW 84% charging", mcQhw.HasValue && mcQhw.Value.Percent == 84 && mcQhw.Value.IsCharging);
+            var atkHol = AtkCompxProtocol.ParseHoltekReply(new byte[] { 0x00, 0x82, 0, 0, 0, 0, 0, 0, 0, 0xC8, 1 }, 11);
+            Check("ATK Holtek 72% charging", atkHol.HasValue && atkHol.Value.Level == 72 && atkHol.Value.Charging);
+            var atkNl = AtkCompxProtocol.ParseNearLinkReply(new byte[] { 0x05, 0x01, 0x00, 0, 0, 0, 0, 0, 91, 1 }, 10);
+            Check("ATK NearLink 91% charging", atkNl.HasValue && atkNl.Value.Level == 91 && atkNl.Value.Charging);
+            Check("Corsair Bragi 100%", CorsairProtocol.ParseBragiReply(new byte[] { 0x01, 0x01, 0x02, 0x00, 0xE8, 0x03 }, 6, 0x01, true) == 100);
+            Check("Corsair Slipstream 55%", CorsairProtocol.ParseSlipstreamOlhReply(new byte[] { 0x01, 0x02, 0x00, 0x26, 0x02 }, 5, 0x01) == 55);
+            Check("HyperX Alpha 93%", HyperXProtocol.ParseCloudAlphaReply(new byte[] { 0x21, 0xBB, 0x0B, 93 }, 4, 0x0B) == 93);
+            byte[] hxFlt = new byte[20]; hxFlt[3] = 0x0E; hxFlt[4] = 0xD8; // 3800 mV => 50%
+            Check("HyperX Flight 3800mV = 50%", HyperXProtocol.ParseCloudFlightReply(hxFlt, 20, out bool fltChg) == 50 && !fltChg);
+
+            byte[] budsFrame = { 0x02, 0x12, 0x04, 0xFF, 0x0F, 0x00, 0x96, 0xC3, 0x14, 0x04, 0x10, 0x01, 0x40, 0x01, 85, 0x01, 90, 0x01, 100, 0 };
+            int budsSum = 0; for (int i = 5; i < 19; i++) budsSum += budsFrame[i]; budsFrame[19] = (byte)budsSum;
+            var buds = SonyProtocol.ParseInzoneBudsResponse(budsFrame, 20, 0x4001);
+            Check("Sony INZONE Buds L85/R90/C100", buds.HasValue && buds.Value.Left == 85 && buds.Value.Right == 90 && buds.Value.Case == 100);
+            var p3d1 = SonyProtocol.MergePulse3DReport(default, new byte[] { 0xB0, 0, 0, 76, 0x08, 0, 0x11, 0 }, 8);
+            var p3d2 = SonyProtocol.MergePulse3DReport(p3d1, new byte[] { 0xB0, 0, 0, 0x80, 0x08, 0, 0x11, 0 }, 8);
+            Check("Sony PULSE 3D 76% -> charging keeps 76%", p3d2.Capacity == 76 && p3d2.Charging && p3d2.Connected);
+
             failures = results;
             return results.Count == 0 ? 0 : results.Count;
         }

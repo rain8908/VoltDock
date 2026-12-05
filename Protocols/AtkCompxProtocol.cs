@@ -76,18 +76,57 @@ namespace VoltDock.Protocols
             ["046a:0330"] = new KnownDevice("CHERRY", "CHERRY XTRFY 无线鼠标", isWired: false),
         };
 
+        private static readonly HashSet<string> HoltekPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "10f0", "10f1", "1178"
+        };
+
+        private static readonly HashSet<string> NearLinkPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "108b", "108c", "1156", "1179", "11b5"
+        };
+
+        private static readonly HashSet<string> HechiPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "1147", "1148", "1196"
+        };
+
+        private static readonly HashSet<string> DuckbillPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "1282", "1283"
+        };
+
+        private static readonly HashSet<string> PulsarFusion2Pids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "5402", "5403", "5404", "3401", "3409", "3410"
+        };
+
+        private static readonly HashSet<string> VgnCompXPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "1005", "1a05", "101d", "1a1a", "1032", "102d", "1034", "1a2f", "1035", "1a30", "1036", "1a31", "1038", "1a32", "1039", "1a33"
+        };
+
         public string Id => "atk-compx";
-        public string DisplayName => "ATK / VXE / VGN / CompX 鼠标";
+        public string DisplayName => "ATK / VXE / VGN / Pulsar / CompX 鼠标";
         public string Category => "无线鼠标";
-        public string CoverageSummary => "ATK ZERO/F1/X1/A9/8K、VXE R1/MAD R、VGN F1、Pulsar X2H/CrazyLight 及通用 CompX (VID 373B/3554/3710)";
+        public string CoverageSummary => "ATK ZERO/F1/X1/A9/星闪/Holtek、VXE R1/MAD R、VGN F1/MasterGT、Pulsar X2H/Fusion2、红龙/XM2we 及通用 CompX";
 
         public static bool IsCandidateInterface(HidInterfaceInfo iface)
         {
-            if (iface.MatchesVid("373b") || iface.MatchesVid("3554") || iface.MatchesVid("3710"))
+            if (iface.Matches("3554", "fa0a") || iface.Matches("3554", "fc0a"))
+            {
+                return false; // Handled by Lofree / specialized entries
+            }
+            if (iface.MatchesVid("373b") || iface.MatchesVid("3554") || iface.MatchesVid("3710")
+                || iface.MatchesVid("25a7") || iface.MatchesVid("260d") || iface.MatchesVid("379a"))
             {
                 return true;
             }
-            return iface.Matches("046a", "0330");
+            if (iface.MatchesVid("391d") && VgnCompXPids.Contains(iface.Pid))
+            {
+                return true;
+            }
+            return iface.Matches("046a", "0330") || iface.Matches("33e4", "3854") || iface.Matches("3367", "1961");
         }
 
         public void Scan(ScanContext context, List<BatteryReading> output)
@@ -151,6 +190,96 @@ namespace VoltDock.Protocols
                             isEstimated: false,
                             statusText: status,
                             linkText: link));
+                    }
+                    continue;
+                }
+
+                // Branch 1B: ATK Holtek receivers (373B:10F0/10F1/1178 on 0xFF10:0x0001)
+                if (iface.MatchesVid("373b") && HoltekPids.Contains(iface.Pid) && caps.UsagePage == 0xFF10 && caps.Usage == 0x0001 && caps.FeatureLength >= 9 && caps.InputLength >= 9)
+                {
+                    byte[] hReq = ProtocolHelpers.BuildPaddedPacket(caps.FeatureLength, 0x00, 0x82);
+                    var holtek = ProtocolHelpers.ExchangeFeatureToInput(handle, hReq, caps.InputLength, ParseHoltekReply, timeoutMs: 700);
+                    if (holtek.HasValue && holtek.Value.Level > 0)
+                    {
+                        context.Claim(iface.Path);
+                        handledContainers.Add("atk-holtek:" + key);
+                        string name = ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), "ATK 8K Holtek 鼠标");
+                        ProtocolHelpers.AddOrPreferWired(output, new BatteryReading(
+                            id: $"atk-holtek:{key}", name: name, brand: "ATK", protocolName: "ATK Holtek HID",
+                            kind: DeviceKind.Mouse, percent: holtek.Value.Level, isCharging: holtek.Value.Charging,
+                            isEstimated: false, statusText: holtek.Value.Charging ? "充电中" : "已读取", linkText: "2.4 GHz"));
+                    }
+                    continue;
+                }
+
+                // Branch 1C: ATK NearLink (373B:108B/108C/1156/1179/11B5 on 0xFFB2:0x0001)
+                if (iface.MatchesVid("373b") && NearLinkPids.Contains(iface.Pid) && caps.UsagePage == 0xFFB2 && caps.Usage == 0x0001 && caps.InputLength >= 10 && caps.OutputLength >= 4)
+                {
+                    byte firstRid = iface.Pid.Equals("108c", StringComparison.OrdinalIgnoreCase) ? (byte)0x05 : (byte)0x04;
+                    byte secondRid = firstRid == 0x05 ? (byte)0x04 : (byte)0x05;
+                    var nl = TryQueryNearLink(handle, caps, firstRid) ?? TryQueryNearLink(handle, caps, secondRid);
+                    if (nl.HasValue && nl.Value.Level > 0)
+                    {
+                        context.Claim(iface.Path);
+                        handledContainers.Add("atk-nearlink:" + key);
+                        string name = ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), "ATK 星闪 NearLink 鼠标");
+                        ProtocolHelpers.AddOrPreferWired(output, new BatteryReading(
+                            id: $"atk-nearlink:{key}", name: name, brand: "ATK", protocolName: "ATK NearLink HID",
+                            kind: DeviceKind.Mouse, percent: nl.Value.Level, isCharging: nl.Value.Charging,
+                            isEstimated: false, statusText: nl.Value.Charging ? "充电中" : "已读取", linkText: "星闪 NearLink"));
+                    }
+                    continue;
+                }
+
+                // Branch 1D: ATK A9 PRO MAX (Hechi 373B:1147/1148/1196 on 0xFFA0:0x0002)
+                if (iface.MatchesVid("373b") && HechiPids.Contains(iface.Pid) && caps.UsagePage == 0xFFA0 && caps.Usage == 0x0002 && caps.InputLength >= 19 && caps.OutputLength >= 2)
+                {
+                    var hechi = TryQueryHechi(handle, caps);
+                    if (hechi.HasValue && hechi.Value.Level > 0)
+                    {
+                        context.Claim(iface.Path);
+                        string name = ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), "ATK A9 PRO MAX");
+                        ProtocolHelpers.AddOrPreferWired(output, new BatteryReading(
+                            id: $"atk-hechi:{key}", name: name, brand: "ATK", protocolName: "ATK Hechi HID",
+                            kind: DeviceKind.Mouse, percent: hechi.Value.Level, isCharging: hechi.Value.Charging,
+                            isEstimated: false, statusText: hechi.Value.Charging ? "充电中" : "已读取",
+                            linkText: iface.Pid.Equals("1147", StringComparison.OrdinalIgnoreCase) ? "USB 有线" : "2.4 GHz"));
+                    }
+                    continue;
+                }
+
+                // Branch 1E: ATK Duckbill ELITE (Waizowl 373B:1282/1283 on 0xFF02:0x0002 Feature 0x02)
+                if (iface.MatchesVid("373b") && DuckbillPids.Contains(iface.Pid) && caps.UsagePage == 0xFF02 && caps.Usage == 0x0002 && caps.FeatureLength >= 7)
+                {
+                    byte[] dReq = ProtocolHelpers.BuildPaddedPacket(caps.FeatureLength, 0x02, 0x0E, 0x81, 0x01);
+                    var duck = ProtocolHelpers.ExchangeFeature(handle, dReq, 0x02, caps.FeatureLength, ParseDuckbillReply, waitMs: 25, attempts: 5);
+                    if (duck.HasValue && duck.Value.Level > 0)
+                    {
+                        context.Claim(iface.Path);
+                        string name = ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), "ATK Duckbill ELITE");
+                        ProtocolHelpers.AddOrPreferWired(output, new BatteryReading(
+                            id: $"atk-duckbill:{key}", name: name, brand: "ATK", protocolName: "ATK Waizowl HID",
+                            kind: DeviceKind.Mouse, percent: duck.Value.Level, isCharging: duck.Value.Charging,
+                            isEstimated: false, statusText: duck.Value.Charging ? "充电中" : "已读取",
+                            linkText: iface.Pid.Equals("1282", StringComparison.OrdinalIgnoreCase) ? "USB 有线" : "2.4 GHz"));
+                    }
+                    continue;
+                }
+
+                // Branch 1F: Pulsar Fusion2 (3710:5402/5403/5404/3401/3409/3410 on MI_03 Feature 0)
+                if (iface.MatchesVid("3710") && PulsarFusion2Pids.Contains(iface.Pid) && iface.Path.Contains("mi_03", StringComparison.OrdinalIgnoreCase) && caps.FeatureLength >= 65)
+                {
+                    var f2 = TryQueryPulsarFusion2(handle, caps.FeatureLength);
+                    if (f2.HasValue && f2.Value.Level > 0)
+                    {
+                        context.Claim(iface.Path);
+                        bool isCable = iface.Pid.StartsWith("34", StringComparison.OrdinalIgnoreCase);
+                        string name = ProtocolHelpers.CleanProductName(HidNative.ReadProductName(iface.Path), "Pulsar Fusion2 无线鼠标");
+                        ProtocolHelpers.AddOrPreferWired(output, new BatteryReading(
+                            id: $"pulsar-fusion2:{key}", name: name, brand: "Pulsar", protocolName: "Pulsar Fusion2 HID",
+                            kind: DeviceKind.Mouse, percent: f2.Value.Level, isCharging: f2.Value.Charging,
+                            isEstimated: false, statusText: f2.Value.Charging ? "充电中" : "已读取",
+                            linkText: isCable ? "USB 有线" : "2.4 GHz"));
                     }
                     continue;
                 }
@@ -378,6 +507,98 @@ namespace VoltDock.Protocols
                 }
             }
             return (reply[10] << 8) | reply[11];
+        }
+
+        private static (int Level, bool Charging)? TryQueryNearLink(SafeFileHandle handle, HidCapsInfo caps, byte rid)
+        {
+            byte[] req = ProtocolHelpers.BuildPaddedPacket(Math.Max(64, caps.OutputLength), rid, 0x01, 0x00, 0x1A);
+            ProtocolHelpers.DrainInput(handle, caps.InputLength, 4);
+            if (!DiagnosticsLog.WriteWithLog(handle, req, $"ATK NearLink rid={rid}")) return null;
+            return ProtocolHelpers.ReceiveTyped(handle, caps.InputLength, timeoutMs: 500, ParseNearLinkReply);
+        }
+
+        private static (int Level, bool Charging)? TryQueryHechi(SafeFileHandle handle, HidCapsInfo caps)
+        {
+            byte[] wakeReq = ProtocolHelpers.BuildPaddedPacket(Math.Max(64, caps.OutputLength), 0x0B, 0x14);
+            ProtocolHelpers.DrainInput(handle, caps.InputLength, 4);
+            if (DiagnosticsLog.WriteWithLog(handle, wakeReq, "ATK Hechi awake"))
+            {
+                bool? awake = ProtocolHelpers.ReceiveTyped(handle, caps.InputLength, timeoutMs: 400,
+                    (b, c) => (c >= 5 && b[0] == 0x0B && b[1] == 0x14) ? (bool?)(b[4] != 0) : null);
+                if (awake == false) return null;
+            }
+            byte[] battReq = ProtocolHelpers.BuildPaddedPacket(Math.Max(64, caps.OutputLength), 0x0B, 0x13);
+            if (!DiagnosticsLog.WriteWithLog(handle, battReq, "ATK Hechi battery")) return null;
+            return ProtocolHelpers.ReceiveTyped(handle, caps.InputLength, timeoutMs: 500, ParseHechiReply);
+        }
+
+        private static (int Level, bool Charging)? TryQueryPulsarFusion2(SafeFileHandle handle, int featureLength)
+        {
+            byte[] lvlReq = BuildPulsarFusion2Request(0x81, featureLength);
+            int? level = ProtocolHelpers.ExchangeFeature(handle, lvlReq, 0x00, featureLength, raw => ParsePulsarFusion2Reply(raw, 0x81), waitMs: 25, attempts: 12);
+            if (!level.HasValue || level.Value <= 0) return null;
+
+            byte[] chgReq = BuildPulsarFusion2Request(0x83, featureLength);
+            int? chg = ProtocolHelpers.ExchangeFeature(handle, chgReq, 0x00, featureLength, raw => ParsePulsarFusion2Reply(raw, 0x83), waitMs: 25, attempts: 8);
+            return (level.Value, chg == 1);
+        }
+
+        public static (int Level, bool Charging)? ParseHoltekReply(byte[] frame, int count)
+        {
+            if (frame == null || count < 9) return null;
+            int off = (count >= 10 && frame[0] == 0x00 && frame[1] == 0x82) ? 1 : 0;
+            if (count < off + 9 || frame[off] != 0x82) return null;
+            if (count >= off + 10 && frame[off + 9] == 0x00) return (0, false);
+            int level = frame[off + 8] & 0x7F;
+            if (level < 1 || level > 100) return null;
+            return (level, frame[off + 8] >= 0x80);
+        }
+
+        public static (int Level, bool Charging)? ParseNearLinkReply(byte[] frame, int count)
+        {
+            if (frame == null || count < 10 || frame[1] != 0x01 || frame[2] != 0x00) return null;
+            if (frame[8] == 0) return (0, false);
+            return (Math.Min(100, (int)frame[8]), frame[9] > 0);
+        }
+
+        public static (int Level, bool Charging)? ParseHechiReply(byte[] frame, int count)
+        {
+            if (frame == null || count < 19 || frame[0] != 0x0B || frame[1] != 0x13 || frame[18] < 1) return null;
+            return (Math.Min(100, (int)frame[18]), frame[17] == 0x01);
+        }
+
+        public static (int Level, bool Charging)? ParseDuckbillReply(byte[] frame)
+        {
+            if (frame == null || frame.Length < 7 || frame[0] != 0x02 || frame[3] != 0x01) return null;
+            if (frame[6] == 0x02) return (0, false);
+            if (frame[5] < 1 || frame[5] > 100) return null;
+            return (frame[5], frame[6] == 0x01);
+        }
+
+        public static byte[] BuildPulsarFusion2Request(byte register, int length = 65)
+        {
+            byte[] req = new byte[Math.Max(65, length)];
+            req[2] = 0x08;
+            req[3] = register;
+            req[4] = 0x01;
+            int sum = 0;
+            for (int i = 1; i < 63; i++) sum += req[i];
+            req[63] = (byte)(sum & 0xFF);
+            req[64] = (byte)((sum >> 8) & 0xFF);
+            return req;
+        }
+
+        public static int? ParsePulsarFusion2Reply(byte[] frame, byte register)
+        {
+            if (frame == null || frame.Length < 8 || frame[2] != 0x08 || frame[3] != register) return null;
+            if (frame[1] == 0x05) return 0; // offline
+            if (frame[1] != 0x01) return null;
+            if (register == 0x81)
+            {
+                if (frame[7] == 0xFF) return 0;
+                return frame[7] >= 1 && frame[7] <= 100 ? frame[7] : null;
+            }
+            return frame[7];
         }
     }
 }

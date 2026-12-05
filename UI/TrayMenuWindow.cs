@@ -9,6 +9,7 @@ using System.Windows.Media.Effects;
 using System.Windows.Shapes;
 using VoltDock.Models;
 using VoltDock.Native;
+using VoltDock.Services;
 using DrawingRect = System.Drawing.Rectangle;
 
 namespace VoltDock.UI
@@ -237,7 +238,7 @@ namespace VoltDock.UI
 
             _rootStack.Children.Add(BuildMenuRow(
                 icon: MakeGlyph("M 3,5 H 17 M 3,10 H 17 M 3,15 H 17 M 7,3.3 V 6.7 M 13,8.3 V 11.7 M 9,13.3 V 16.7", pal.IconStroke),
-                label: "控制中心与 16 套协议",
+                label: $"控制中心与 {ProtocolRegistry.All.Length} 套协议",
                 hint: "双击",
                 pal: pal,
                 enabled: true,

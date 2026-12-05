@@ -11,22 +11,32 @@ namespace VoltDock.Protocols
     {
         private static readonly string[] KeyboardKeywords =
         {
-            "keyboard", "kbd", "varmilo", "minilo", "keychron", "nuphy", "hhkb", "mx keys", "k380", "k580", "k860", "anne pro", "akko", "leopold", "filco", "lofree", "iqunix", "magic keyboard", "键盘"
+            "keyboard", "kbd", "varmilo", "minilo", "keychron", "nuphy", "hhkb", "mx keys", "k380", "k580", "k860",
+            "anne pro", "akko", "monsgeek", "leopold", "filco", "lofree", "iqunix", "magic keyboard",
+            "aula", "ajazz", "ganss", "wobkey", "rainy75", "royal kludge", "狼蛛", "黑爵", "洛斐", "高斯", "键盘"
         };
 
         private static readonly string[] MouseKeywords =
         {
-            "mouse", "mx master", "mx anywhere", "mx vertical", "mx ergo", "g304", "g305", "g604", "pro x", "viper", "deathadder", "basilisk", "orochi", "pulsar", "atk", "vxe", "vgn", "lamzu", "magic mouse", "trackpad", "鼠标"
+            "mouse", "mx master", "mx anywhere", "mx vertical", "mx ergo", "g304", "g305", "g604", "pro x",
+            "viper", "deathadder", "basilisk", "orochi", "pulsar", "atk", "vxe", "vgn", "lamzu", "magic mouse", "trackpad",
+            "wlmouse", "darmoshark", "mchose", "attack shark", "delux", "dareu", "zaopin", "bloody", "waizowl",
+            "万灵", "达摩鲨", "迈从", "攻击鲨", "多彩", "达尔优", "血手幽灵", "鼠标"
         };
 
         private static readonly string[] HeadsetKeywords =
         {
-            "headset", "headphone", "earbud", "airpods", "buds", "pods", "wh-1000", "wf-1000", "linkbuds", "sennheiser", "momentum", "bose", "quietcomfort", "beats", "jbl", "sony", "marshall", "edifier", "huawei freebuds", "xiaomi buds", "inzone", "arctis", "cloud", "耳机"
+            "headset", "headphone", "earbud", "airpods", "buds", "pods", "wh-1000", "wf-1000", "linkbuds",
+            "sennheiser", "momentum", "bose", "quietcomfort", "beats", "jbl", "sony", "marshall", "edifier", "hecate",
+            "xiberia", "audeze", "huawei freebuds", "xiaomi buds", "inzone", "arctis", "cloud", "pulse 3d",
+            "西伯利亚", "漫步者", "耳机"
         };
 
         private static readonly string[] GamepadKeywords =
         {
-            "controller", "gamepad", "xbox", "dualsense", "dualshock", "pro controller", "8bitdo", "joy-con", "flydigi", "gamesir", "手柄"
+            "controller", "gamepad", "xbox", "dualsense", "dualshock", "pro controller", "8bitdo", "joy-con",
+            "flydigi", "gamesir", "betop", "beitong", "vader", "apex", "cyclone", "kunpeng",
+            "飞智", "北通", "盖世小鸡", "八位堂", "手柄"
         };
 
         public string Id => "windows-bluetooth";

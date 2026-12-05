@@ -63,6 +63,7 @@ namespace VoltDock.Native
         private const int HidpOutput = 1;
         private const int HidpFeature = 2;
 
+        private const uint GenericRead = 0x80000000;
         private const uint GenericReadWrite = 0xC0000000;
         private const int FileShareReadWrite = 3;
         private const int OpenExisting = 3;
@@ -128,6 +129,12 @@ namespace VoltDock.Native
             uint access = metadataOnly ? 0u : GenericReadWrite;
             uint flags = overlapped ? FileFlagOverlapped : 0u;
             return CreateFile(path, access, FileShareReadWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
+        }
+
+        internal static SafeFileHandle OpenReadOnly(string path, bool overlapped)
+        {
+            uint flags = overlapped ? FileFlagOverlapped : 0u;
+            return CreateFile(path, GenericRead, FileShareReadWrite, IntPtr.Zero, OpenExisting, flags, IntPtr.Zero);
         }
 
         internal static bool TryGetCaps(SafeFileHandle handle, out HidCapsInfo caps)
@@ -422,6 +429,10 @@ namespace VoltDock.Native
         [DllImport("hid.dll")]
         [return: MarshalAs(UnmanagedType.U1)]
         internal static extern bool HidD_SetOutputReport(SafeFileHandle handle, byte[] report, int reportLength);
+
+        [DllImport("hid.dll")]
+        [return: MarshalAs(UnmanagedType.U1)]
+        internal static extern bool HidD_GetInputReport(SafeFileHandle handle, [In, Out] byte[] report, int reportLength);
 
         [DllImport("hid.dll")]
         [return: MarshalAs(UnmanagedType.U1)]

@@ -31,25 +31,33 @@ namespace VoltDock.Protocols
 
         private static readonly HashSet<string> Cloud3SPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "02cc", "06be" };
         private static readonly HashSet<string> Cloud2OldPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0696", "018b" };
-        private static readonly HashSet<string> Cloud2CorePids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0995", "0795" };
-        private static readonly HashSet<string> Cloud3Pids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "05b7", "0c9d" };
+        private static readonly HashSet<string> CloudStinger2Pids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0d93" };
+        private static readonly HashSet<string> Cloud2CorePids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0995", "0795", "069f" };
+        private static readonly HashSet<string> Cloud3Pids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "05b7", "0c9d", "0fcc" };
         private static readonly HashSet<string> StatusProtocolPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "08be", "0ab5", "0f98", "0d97" };
+        private static readonly HashSet<string> CloudFlightPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "16c4", "1723", "1749", "0e90" };
+        private static readonly HashSet<string> CloudFlightSPids = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "16ea", "16eb", "1718", "0b92" };
+
+        private static readonly (int Mv, int Pct)[] CloudFlightCurve =
+        {
+            (3975, 100), (3900, 80), (3800, 50), (3700, 25), (3648, 8), (0, 0)
+        };
 
         public string Id => "hyperx";
         public string DisplayName => "HyperX 极度未知外设";
         public string Category => "耳机 / 鼠标";
-        public string CoverageSummary => "Cloud II / II Core / III / III S / Alpha 2 Wireless、Pulsefire Haste 2 系列";
+        public string CoverageSummary => "Cloud Alpha / Alpha 2 / Flight / Flight S / II / III / III S / Stinger 2、Pulsefire Haste 2";
 
         public void Scan(ScanContext context, List<BatteryReading> output)
         {
-            var interfaces = context.HidInterfaces.Where(i => i.MatchesVid("03f0")).ToArray();
-            DiagnosticsLog.Add($"HyperX: VID 03F0 HID interfaces={interfaces.Length}");
+            var interfaces = context.HidInterfaces.Where(i => i.MatchesVid("03f0") || i.MatchesVid("0951")).ToArray();
+            DiagnosticsLog.Add($"HyperX: VID 03F0/0951 HID interfaces={interfaces.Length}");
 
             ScanCloud3S(context, interfaces, output);
 
             foreach (HidInterfaceInfo iface in interfaces)
             {
-                if (Cloud3SPids.Contains(iface.Pid)) continue;
+                if (Cloud3SPids.Contains(iface.Pid) || context.IsClaimed(iface.Path)) continue;
 
                 using SafeFileHandle handle = HidNative.Open(iface.Path, overlapped: true);
                 if (handle.IsInvalid || !HidNative.TryGetCaps(handle, out HidCapsInfo caps))
@@ -58,11 +66,23 @@ namespace VoltDock.Protocols
                 }
 
                 BatteryReading? reading = null;
-                if (Cloud2OldPids.Contains(iface.Pid) || Cloud2CorePids.Contains(iface.Pid) || Cloud3Pids.Contains(iface.Pid))
+                if (iface.Matches("03f0", "098d"))
+                {
+                    reading = ReadCloudAlphaWireless(iface, handle, caps);
+                }
+                else if ((iface.MatchesVid("0951") || iface.Matches("03f0", "0e90")) && CloudFlightPids.Contains(iface.Pid))
+                {
+                    reading = ReadCloudFlight(iface, handle, caps);
+                }
+                else if (iface.MatchesVid("0951") && CloudFlightSPids.Contains(iface.Pid))
+                {
+                    reading = ReadCloudFlightS(iface, handle, caps);
+                }
+                else if (iface.MatchesVid("03f0") && (Cloud2OldPids.Contains(iface.Pid) || CloudStinger2Pids.Contains(iface.Pid) || Cloud2CorePids.Contains(iface.Pid) || Cloud3Pids.Contains(iface.Pid)))
                 {
                     reading = ReadCloudFamily(iface, handle, caps);
                 }
-                else if (StatusProtocolPids.Contains(iface.Pid))
+                else if (iface.MatchesVid("03f0") && StatusProtocolPids.Contains(iface.Pid))
                 {
                     reading = ReadAlphaOrHaste(iface, handle, caps);
                 }
@@ -163,22 +183,24 @@ namespace VoltDock.Protocols
 
         private static BatteryReading? ReadCloudFamily(HidInterfaceInfo iface, SafeFileHandle handle, HidCapsInfo caps)
         {
-            bool isOld = Cloud2OldPids.Contains(iface.Pid);
+            bool isOld = Cloud2OldPids.Contains(iface.Pid) || CloudStinger2Pids.Contains(iface.Pid);
+            bool isStinger2 = CloudStinger2Pids.Contains(iface.Pid);
             bool isCore = Cloud2CorePids.Contains(iface.Pid);
 
             if (isOld)
             {
-                if (caps.UsagePage != 0xFF90 || caps.Usage != 0x0303 || caps.InputLength < 8 || caps.OutputLength < 52)
+                int minOut = isStinger2 ? 20 : 52;
+                if (caps.UsagePage != 0xFF90 || caps.Usage != 0x0303 || caps.InputLength < 8 || caps.OutputLength < minOut)
                     return null;
             }
             else if (isCore)
             {
-                if (caps.InputLength < 5 || caps.OutputLength < 62 || caps.UsagePage < 0xFF00 || !iface.Path.Contains("&mi_03", StringComparison.OrdinalIgnoreCase))
+                if (caps.InputLength < 5 || caps.OutputLength < 52 || caps.UsagePage < 0xFF00)
                     return null;
             }
             else
             {
-                if (caps.InputLength < 5 || caps.OutputLength < 62 || caps.UsagePage != 0xFF13 || caps.Usage != 1)
+                if (caps.InputLength < 5 || caps.OutputLength < 52 || caps.UsagePage != 0xFF13 || caps.Usage != 1)
                     return null;
             }
 
@@ -198,7 +220,7 @@ namespace VoltDock.Protocols
 
             if (!level.HasValue) return null;
 
-            string model = isOld ? "Cloud II Wireless" : (isCore ? "Cloud II Core Wireless" : "Cloud III Wireless");
+            string model = isStinger2 ? "Cloud Stinger 2 Wireless" : (isOld ? "Cloud II Wireless" : (isCore ? "Cloud II Core Wireless" : "Cloud III Wireless"));
             return new BatteryReading(
                 id: $"hyperx:{model}:{ProtocolHelpers.DeviceUniqueKey(iface)}",
                 name: model,
@@ -302,6 +324,104 @@ namespace VoltDock.Protocols
                 return null;
             }
             return report[4];
+        }
+
+        private static BatteryReading? ReadCloudAlphaWireless(HidInterfaceInfo iface, SafeFileHandle handle, HidCapsInfo caps)
+        {
+            if (caps.UsagePage < 0xFF00 || caps.InputLength < 4 || caps.OutputLength < 3) return null;
+
+            // 1. Offline check (0x03 -> 0x01 means off)
+            int? offFlag = ProtocolHelpers.ExchangeHid(handle, ProtocolHelpers.BuildPaddedPacket(Math.Max(31, caps.OutputLength), 0x21, 0xBB, 0x03),
+                caps.InputLength, "HyperX Alpha state", (d, c) => ParseCloudAlphaReply(d, c, 0x03), out _);
+            if (offFlag == 1) return null;
+
+            // 2. Charging check (0x0C -> 0x01 means charging)
+            int? chgFlag = ProtocolHelpers.ExchangeHid(handle, ProtocolHelpers.BuildPaddedPacket(Math.Max(31, caps.OutputLength), 0x21, 0xBB, 0x0C),
+                caps.InputLength, "HyperX Alpha charge", (d, c) => ParseCloudAlphaReply(d, c, 0x0C), out _);
+            bool charging = chgFlag == 1;
+
+            // 3. Battery percent (0x0B -> byte[3])
+            int? level = ProtocolHelpers.ExchangeHid(handle, ProtocolHelpers.BuildPaddedPacket(Math.Max(31, caps.OutputLength), 0x21, 0xBB, 0x0B),
+                caps.InputLength, "HyperX Alpha battery", (d, c) => ParseCloudAlphaReply(d, c, 0x0B), out _);
+            if (!level.HasValue || level.Value <= 0 || level.Value > 100) return null;
+
+            return new BatteryReading(
+                id: $"hyperx:alpha:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                name: "Cloud Alpha Wireless",
+                brand: "HyperX",
+                protocolName: "HyperX Alpha HID",
+                kind: DeviceKind.Headset,
+                percent: level.Value,
+                isCharging: charging,
+                isEstimated: false,
+                statusText: charging ? "充电中" : "已读取",
+                linkText: "2.4 GHz");
+        }
+
+        private static BatteryReading? ReadCloudFlight(HidInterfaceInfo iface, SafeFileHandle handle, HidCapsInfo caps)
+        {
+            if (caps.UsagePage < 0xFF00 || caps.InputLength < 15 || caps.OutputLength < 20) return null;
+            byte[] req = ProtocolHelpers.BuildPaddedPacket(Math.Max(20, caps.OutputLength), 0x21, 0xFF, 0x05);
+            int? level = ProtocolHelpers.ExchangeHid(handle, req, caps.InputLength, "HyperX Cloud Flight",
+                (d, c) => ParseCloudFlightReply(d, c, out _), out byte[]? reply);
+            if (!level.HasValue || reply == null) return null;
+
+            ParseCloudFlightReply(reply, reply.Length, out bool charging);
+            return new BatteryReading(
+                id: $"hyperx:flight:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                name: "Cloud Flight Wireless",
+                brand: "HyperX",
+                protocolName: "HyperX Flight HID",
+                kind: DeviceKind.Headset,
+                percent: level.Value,
+                isCharging: charging,
+                isEstimated: true,
+                statusText: charging ? "充电中" : "电压估算",
+                linkText: "2.4 GHz");
+        }
+
+        private static BatteryReading? ReadCloudFlightS(HidInterfaceInfo iface, SafeFileHandle handle, HidCapsInfo caps)
+        {
+            if (caps.UsagePage != 0xFF13 || caps.Usage != 0x0001 || caps.OutputLength < 16 || caps.InputLength < 8) return null;
+            byte[] req = ProtocolHelpers.BuildPaddedPacket(Math.Max(62, caps.OutputLength),
+                0x06, 0x00, 0x02, 0x00, 0x9A, 0x00, 0x00, 0x68, 0x4A, 0x8E, 0x0A, 0x00, 0x00, 0x00, 0xBB, 0x02);
+            int? level = ProtocolHelpers.ExchangeHid(handle, req, caps.InputLength, "HyperX Flight S", ParseCloudFlightSReply, out _);
+            if (!level.HasValue) return null;
+
+            string model = iface.Pid.Equals("1718", StringComparison.OrdinalIgnoreCase) ? "Cloud II Wireless (Kingston)" : "Cloud Flight S";
+            return new BatteryReading(
+                id: $"hyperx:flights:{ProtocolHelpers.DeviceUniqueKey(iface)}",
+                name: model,
+                brand: "HyperX",
+                protocolName: "HyperX Classic HID",
+                kind: DeviceKind.Headset,
+                percent: level.Value,
+                isCharging: false,
+                isEstimated: false,
+                statusText: "已读取",
+                linkText: "2.4 GHz");
+        }
+
+        public static int? ParseCloudAlphaReply(byte[] frame, int count, byte command)
+        {
+            if (frame == null || count < 4 || frame[0] != 0x21 || frame[1] != 0xBB || frame[2] != command) return null;
+            return frame[3];
+        }
+
+        public static int? ParseCloudFlightReply(byte[] frame, int count, out bool charging)
+        {
+            charging = false;
+            if (frame == null || (count != 15 && count != 20)) return null;
+            int mv = (frame[3] << 8) | frame[4];
+            if (mv <= 0) return null;
+            charging = mv > 0x100B;
+            return ProtocolHelpers.InterpolateVoltage(mv, CloudFlightCurve);
+        }
+
+        public static int? ParseCloudFlightSReply(byte[] frame, int count)
+        {
+            if (frame == null || count < 8 || frame[0] == 0x0A || frame[2] != 0xBB || frame[3] != 0x02) return null;
+            return frame[7] >= 1 && frame[7] <= 100 ? frame[7] : null;
         }
     }
 }
