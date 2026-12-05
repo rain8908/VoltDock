@@ -108,7 +108,7 @@ jobs:
               '| `SHA256SUMS.txt` | SHA-256 checksums for release binaries | `Get-FileHash <file> -Algorithm SHA256` |',
               '',
               '---',
-              "**Docs**: [English](https://github.com/$repo/blob/main/README.md) · [简体中文](https://github.com/$repo/blob/main/README.zh-CN.md) · [繁體中文](https://github.com/$repo/blob/main/README.zh-TW.md) · [日本語](https://github.com/$repo/blob/main/README.ja.md) · [Changelog](https://github.com/$repo/blob/main/CHANGELOG.md)"
+              "**Docs**: [English](https://github.com/$repo/blob/main/README.md) · [简体中文](https://github.com/$repo/blob/main/README.zh-CN.md) · [Changelog](https://github.com/$repo/blob/main/CHANGELOG.md)"
             )
             [IO.File]::WriteAllLines((Join-Path (Get-Location) 'dist/release-body.md'), $lines, [Text.UTF8Encoding]::new($false))
             Write-Host "Generated default release footer for $v"
