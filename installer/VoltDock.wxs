@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+
+  <!--
+    VoltDock Windows Installer (.msi) — WiX Toolset v5 (native x64, per-user, single-file payload)
+    Build example:
+      wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext ^
+        -d ProductVersion=2.3.0.0 -d SourceExe=dist\standalone\VoltDock.exe ^
+        installer\VoltDock.wxs -o dist\VoltDock-v2.3.0-win-x64.msi
+  -->
+  <?ifndef ProductVersion ?>
+    <?define ProductVersion = "2.3.0.0" ?>
+  <?endif ?>
+  <?ifndef SourceExe ?>
+    <?define SourceExe = "dist\standalone\VoltDock.exe" ?>
+  <?endif ?>
+
+  <Package Name="VoltDock"
+           Manufacturer="rain8908"
+           Version="$(var.ProductVersion)"
+           UpgradeCode="{C9B4E7F2-3D6A-4E1B-9F52-8A2C6D4E1B07}"
+           Scope="perUser"
+           Compressed="yes"
+           InstallerVersion="500">
+
+    <SummaryInformation Description="VoltDock Peripheral Battery Monitor"
+                        Manufacturer="rain8908" />
+
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+
+    <!-- Disable Restart Manager prompt and gracefully close running VoltDock before install/upgrade/uninstall -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <util:CloseApplication Id="CloseVoltDock"
+                           Target="VoltDock.exe"
+                           CloseMessage="yes"
+                           EndSessionMessage="yes"
+                           TerminateProcess="1"
+                           Timeout="5"
+                           RebootPrompt="no" />
+
+    <!-- Control Panel / Apps & Features metadata -->
+    <Icon Id="VoltDock.ico" SourceFile="Assets\VoltDock.ico" />
+    <Property Id="ARPPRODUCTICON" Value="VoltDock.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/rain8908/VoltDock" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/rain8908/VoltDock/issues" />
+    <Property Id="ARPCOMMENTS" Value="Lightweight Windows taskbar peripheral battery monitor with 31 native wireless protocols." />
+
+    <!-- Optional launch after wizard completion -->
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch VoltDock now" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+
+    <CustomAction Id="LaunchVoltDock"
+                  FileRef="VoltDockExe"
+                  ExeCommand=""
+                  Return="asyncNoWait" />
+
+    <!-- Remember custom install path across upgrades and uninstalls -->
+    <Property Id="INSTALLFOLDER">
+      <RegistrySearch Id="RememberInstallFolder"
+                      Root="HKCU"
+                      Key="Software\VoltDock\MsiInstaller"
+                      Name="InstallFolder"
+                      Type="raw" />
+    </Property>
+
+    <!-- Directory layout: %LocalAppData%\Programs\VoltDock (zero-UAC per-user install) -->
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="UserProgramsFolder" Name="Programs">
+        <Directory Id="INSTALLFOLDER" Name="VoltDock" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ApplicationProgramsFolder" Name="VoltDock" />
+    </StandardDirectory>
+
+    <StandardDirectory Id="DesktopFolder" />
+
+    <!-- Components (HKCU KeyPaths satisfy ICE38 / ICE43 / ICE91 for per-user MSI) -->
+    <ComponentGroup Id="CoreComponents">
+      <Component Id="MainExecutableComponent" Directory="INSTALLFOLDER" Guid="{A1E3D912-4F58-49C2-B7A1-2C8E45109F01}">
+        <RegistryValue Root="HKCU"
+                       Key="Software\VoltDock\MsiInstaller"
+                       Name="Installed"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <RegistryValue Root="HKCU"
+                       Key="Software\VoltDock\MsiInstaller"
+                       Name="InstallFolder"
+                       Type="string"
+                       Value="[INSTALLFOLDER]" />
+        <File Id="VoltDockExe"
+              Name="VoltDock.exe"
+              Source="$(var.SourceExe)" />
+        <RemoveFolder Id="RemoveInstallFolder" Directory="INSTALLFOLDER" On="uninstall" />
+        <RemoveFolder Id="RemoveUserProgramsFolder" Directory="UserProgramsFolder" On="uninstall" />
+      </Component>
+
+      <Component Id="StartMenuShortcutComponent" Directory="ApplicationProgramsFolder" Guid="{A1E3D912-4F58-49C2-B7A1-2C8E45109F02}">
+        <RegistryValue Root="HKCU"
+                       Key="Software\VoltDock\MsiInstaller"
+                       Name="StartMenuShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <Shortcut Id="ApplicationStartMenuShortcut"
+                  Name="VoltDock"
+                  Description="VoltDock Peripheral Battery Monitor"
+                  Target="[INSTALLFOLDER]VoltDock.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="VoltDock.ico" />
+        <RemoveFolder Id="RemoveApplicationProgramsFolder" Directory="ApplicationProgramsFolder" On="uninstall" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="DesktopShortcutComponents">
+      <Component Id="DesktopShortcutComponent" Directory="DesktopFolder" Guid="{A1E3D912-4F58-49C2-B7A1-2C8E45109F03}">
+        <RegistryValue Root="HKCU"
+                       Key="Software\VoltDock\MsiInstaller"
+                       Name="DesktopShortcut"
+                       Type="integer"
+                       Value="1"
+                       KeyPath="yes" />
+        <Shortcut Id="ApplicationDesktopShortcut"
+                  Name="VoltDock"
+                  Description="VoltDock Peripheral Battery Monitor"
+                  Target="[INSTALLFOLDER]VoltDock.exe"
+                  WorkingDirectory="INSTALLFOLDER"
+                  Icon="VoltDock.ico" />
+      </Component>
+    </ComponentGroup>
+
+    <ComponentGroup Id="AutoStartComponents">
+      <Component Id="AutoStartComponent" Directory="INSTALLFOLDER" Guid="{A1E3D912-4F58-49C2-B7A1-2C8E45109F04}">
+        <!-- Matches AppPreferences.cs LaunchAtLogin key so toggling inside VoltDock stays in sync -->
+        <RegistryValue Root="HKCU"
+                       Key="Software\Microsoft\Windows\CurrentVersion\Run"
+                       Name="VoltDock"
+                       Type="string"
+                       Value="&quot;[INSTALLFOLDER]VoltDock.exe&quot;"
+                       KeyPath="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <!-- Feature tree: user can customize install path, Desktop shortcut & Launch-at-Login -->
+    <Feature Id="MainFeature"
+             Title="VoltDock"
+             Description="Core VoltDock taskbar peripheral battery monitor and Start Menu shortcut."
+             Level="1"
+             AllowAbsent="no"
+             ConfigurableDirectory="INSTALLFOLDER">
+      <ComponentGroupRef Id="CoreComponents" />
+
+      <Feature Id="AutoStartFeature"
+               Title="Launch at Windows login"
+               Description="Automatically start VoltDock silently when you sign in to Windows."
+               Level="1">
+        <ComponentGroupRef Id="AutoStartComponents" />
+      </Feature>
+
+      <Feature Id="DesktopShortcutFeature"
+               Title="Desktop shortcut"
+               Description="Create a VoltDock shortcut on your Desktop."
+               Level="1">
+        <ComponentGroupRef Id="DesktopShortcutComponents" />
+      </Feature>
+    </Feature>
+
+    <!-- WiX UI FeatureTree + MIT License + optional post-install launch -->
+    <WixVariable Id="WixUILicenseRtf" Value="installer\License.rtf" />
+    <ui:WixUI Id="WixUI_FeatureTree" />
+    <UI>
+      <Publish Dialog="ExitDialog"
+               Control="Finish"
+               Event="DoAction"
+               Value="LaunchVoltDock"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed" />
+    </UI>
+  </Package>
+</Wix>

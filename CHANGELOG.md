@@ -18,6 +18,9 @@ All notable changes to **VoltDock** are documented in this file.
   - Zero-dependency hot-switching UI across **System Auto / Simplified Chinese / Traditional Chinese / English / Japanese** (plus `--lang` CLI flag) with instant window reload.
   - Manual & optional daily silent GitHub Release check (`rain8908/VoltDock`) showing version + highlights and opening the browser to download safely (no silent self-downloading binaries).
 - **Built-in Help & Button Legend tab (`UI/ControlCenterWindow.cs`)**: added a 4-language **Help & Guide** tab documenting every card button symbol, taskbar mouse/keyboard shortcut, status color & sleep cache behavior, and quick troubleshooting actions.
+- **Native Windows Installer `.msi` (`installer/VoltDock.wxs`) & Inno Setup 7 migration (`installer/VoltDock.iss`)**:
+  - Upgraded EXE installers to **Inno Setup 7.1.1 (native x64)** with `WizardStyle=modern dynamic` dark/light mode tracking and official 4-language packs.
+  - Added native 64-bit per-user **`.msi`** installer built with **WiX Toolset 5.0.2** (`VoltDock-vX.Y.Z-win-x64.msi`), featuring a 1-file install directory, automatic running-app close, custom path persistence, major upgrades, and `msiexec /i ... /qn` silent deployment.
 
 ### Changed
 - Expanded `SelfTestRunner` with deterministic tests for 4-language completeness, SemVer comparison, Xbox Bluetooth/XInput dedup, compact strip width, taskbar horizontal offset & secondary empty slot, JSON persistence/offline expiry, and 14-day history pruning/discharge estimation.

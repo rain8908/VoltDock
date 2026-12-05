@@ -123,9 +123,10 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
-- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`** (~67.7 MB, **Recommended**): Clean 3-file Windows installer (`VoltDock.exe` + uninstaller, ~76.6 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
-- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`** (~51.5 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
-- **`VoltDock-v2.3.0-win-x64-portable.exe`** (~810 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`** (~67.9 MB, **Recommended**): Clean 3-file Windows installer (Inno Setup 7 with dynamic dark/light UI & 4 languages, ~76.6 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
+- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`** (~51.7 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
+- **`VoltDock-v2.3.0-win-x64.msi`** (~72 MB): Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, 1-file install dir, enterprise `msiexec /i ... /qn` silent deployment & clean major upgrades).
+- **`VoltDock-v2.3.0-win-x64-portable.exe`** (~832 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
 - **`VoltDock-v2.3.0-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
 
 ### Command-Line Flags
@@ -155,10 +156,11 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 # Standalone self-contained single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Windows Installers (requires Inno Setup 7)
+# Windows Installers (Inno Setup 7 + optional WiX 5 MSI)
 iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
 iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.0.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.0-win-x64.msi
 ```
 
 ---

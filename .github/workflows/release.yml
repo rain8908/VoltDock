@@ -83,6 +83,21 @@ jobs:
           & $iscc /Qp "/DInstallerLayout=appdir" "/DMyAppVersion=$num" "/DMyAppTag=$v" "/DSourceDir=..\dist\installer-payload" installer\VoltDock.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+      - name: Build Windows Installer MSI (WiX 5.0.2)
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          $num = "${{ steps.ver.outputs.numeric }}"
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $wix = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
+          & $wix extension add -g WixToolset.UI.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $wix extension add -g WixToolset.Util.wixext/5.0.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d "ProductVersion=$num.0" -d "SourceExe=dist\standalone\VoltDock.exe" installer\VoltDock.wxs -o "dist\VoltDock-$v-win-x64.msi"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run built-in self-test on binaries
         shell: pwsh
         run: |
@@ -101,6 +116,7 @@ jobs:
           $files = @(
             "VoltDock-$v-win-x64-setup-singlefile.exe",
             "VoltDock-$v-win-x64-setup-appdir.exe",
+            "VoltDock-$v-win-x64.msi",
             "VoltDock-$v-win-x64-portable.exe",
             "VoltDock-$v-win-x64-standalone.exe"
           )
@@ -118,6 +134,7 @@ jobs:
           path: |
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-singlefile.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-appdir.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64.msi
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
             dist/SHA256SUMS.txt
@@ -139,7 +156,8 @@ jobs:
               '| File | Description | Requirement |',
               '| :--- | :--- | :--- |',
               "| ``VoltDock-$v-win-x64-setup-singlefile.exe`` | Windows installer — cleanest 3-file single-file layout (~67.6 MB setup, ~76.5 MB disk) | Windows 10 / 11 x64 |",
-              "| ``VoltDock-$v-win-x64-setup-appdir.exe`` | Windows installer — smallest download & fastest launch (``app\`` subfolder, ~51.4 MB setup) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64-setup-appdir.exe`` | Windows installer — smallest download & fastest launch (``app\`` subfolder, ~51.7 MB setup) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64.msi`` | Native Windows Installer (`.msi`, per-user zero-UAC, single-file layout, silent `msiexec /i ... /qn`) | Windows 10 / 11 x64 |",
               "| ``VoltDock-$v-win-x64-portable.exe`` | Lightweight single-file portable build | [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |",
               "| ``VoltDock-$v-win-x64-standalone.exe`` | Zero-install self-contained single-file build | Windows 10 / 11 x64 |",
               '| `SHA256SUMS.txt` | SHA-256 checksums for release binaries | `Get-FileHash <file> -Algorithm SHA256` |',
@@ -160,6 +178,7 @@ jobs:
           files: |
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-singlefile.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-appdir.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64.msi
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
             dist/SHA256SUMS.txt
