@@ -122,7 +122,8 @@
 
 前往 [Releases 頁面](https://github.com/rain8908/VoltDock/releases/latest) 下載（檔名自動包含版本號 `vX.Y.Z` 並隨附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.2.0-win-x64-setup.exe`**（約 51.4 MB，**推薦**）：標準 Windows 安裝精靈，內建 `.NET 10` 執行時期，支援免 UAC 使用者安裝、桌面/開始功能表捷徑、開機自動啟動與系統標準解除安裝。
+- **`VoltDock-v2.2.0-win-x64-setup-singlefile.exe`**（約 67.6 MB，**推薦**）：極簡 3 檔目錄標準安裝程式（資料夾內僅 `VoltDock.exe` 與解除安裝程式，僅佔約 76.5 MB 磁碟空間），內建 `.NET 10` 執行時期、免 UAC 使用者安裝、快捷方式、開機自啟與升級自動清理舊檔。
+- **`VoltDock-v2.2.0-win-x64-setup-appdir.exe`**（約 51.4 MB）：下載體積最小、冷啟動最快的標準安裝程式，執行時期檔案收納於 `app\` 子目錄，根目錄維持整潔。
 - **`VoltDock-v2.2.0-win-x64-portable.exe`**（約 692 KB）：輕量可攜單檔版，需系統已安裝 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
 - **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：免安裝獨立單檔版，內含完整 `.NET 10` 執行時期，點兩下即可使用。
 
@@ -152,9 +153,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 # 封裝免安裝執行時期獨立單檔版
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# 封裝 Windows 標準安裝檔（需 Inno Setup 6）
+# 封裝 Windows 雙版標準安裝檔（需 Inno Setup 6）
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

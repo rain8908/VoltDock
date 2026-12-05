@@ -122,7 +122,8 @@
 
 [最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
-- **`VoltDock-v2.2.0-win-x64-setup.exe`**（約 51.4 MB・**推奨**）：`.NET 10` ランタイム同梱の標準 Windows インストーラー。スタートメニュー／デスクトップショートカット、自動起動設定、上書きアップグレード時の自動終了、Windows 設定からのクリーンアンインストールに対応。
+- **`VoltDock-v2.2.0-win-x64-setup-singlefile.exe`**（約 67.6 MB・**推奨**）：インストール先がわずか 3 ファイルに収まる省容量インストーラー（ディスク使用量 約 76.5 MB、`.NET 10` ランタイム同梱・ショートカット・自動起動・アップグレード時の旧ファイル自動清掃対応）。
+- **`VoltDock-v2.2.0-win-x64-setup-appdir.exe`**（約 51.4 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
 - **`VoltDock-v2.2.0-win-x64-portable.exe`**（約 692 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
 - **`VoltDock-v2.2.0-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
 
@@ -152,9 +153,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 # スタンドアロン単一 EXE 発行（ランタイム同梱）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Windows インストーラー作成（Inno Setup 6 が必要）
+# Windows インストーラー作成（2 レイアウト・Inno Setup 6 が必要）
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 ```
 
 ---

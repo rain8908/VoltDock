@@ -1,6 +1,13 @@
 ﻿; VoltDock Windows Installer Script (Inno Setup 6)
 ; Usage:
-;   iscc /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+;   Single-file layout (3 files in install dir, ~67.6 MB setup, ~76.5 MB on disk):
+;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+;   App-subfolder layout (clean root + app\ runtime, ~51.4 MB setup, fastest cold start):
+;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.2.0 /DMyAppTag=v2.2.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+
+#ifndef InstallerLayout
+  #define InstallerLayout "singlefile"
+#endif
 
 #ifndef MyAppVersion
   #define MyAppVersion "2.2.0"
@@ -10,14 +17,31 @@
   #define MyAppTag "v" + MyAppVersion
 #endif
 
-#ifndef SourceDir
-  #define SourceDir "..\dist\installer-payload"
+#if InstallerLayout == "appdir"
+  #ifndef SourceDir
+    #define SourceDir "..\dist\installer-payload"
+  #endif
+  #define OutputVariant "appdir"
+  #define ExeRelPath "app\VoltDock.exe"
+  #define SetupCompression "lzma2/max"
+  #define SetupDescription "VoltDock Installer (app subfolder)"
+#elif InstallerLayout == "singlefile"
+  #ifndef SourceDir
+    #define SourceDir "..\dist\standalone"
+  #endif
+  #define OutputVariant "singlefile"
+  #define ExeRelPath "VoltDock.exe"
+  #define SetupCompression "lzma2/normal"
+  #define SetupDescription "VoltDock Installer (single-file)"
+#else
+  #error "Unsupported InstallerLayout; expected 'singlefile' or 'appdir'."
 #endif
 
 #define MyAppName "VoltDock"
 #define MyAppPublisher "rain8908"
 #define MyAppURL "https://github.com/rain8908/VoltDock"
 #define MyAppExeName "VoltDock.exe"
+#define MyAppIdReg "{8F4E2C1B-5A9D-4E73-9C12-6D3B8A4F1E02}}_is1"
 
 [Setup]
 AppId={{8F4E2C1B-5A9D-4E73-9C12-6D3B8A4F1E02}}
@@ -35,11 +59,11 @@ LicenseFile=..\LICENSE
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog commandline
 OutputDir=..\dist
-OutputBaseFilename=VoltDock-{#MyAppTag}-win-x64-setup
+OutputBaseFilename=VoltDock-{#MyAppTag}-win-x64-setup-{#OutputVariant}
 SetupIconFile=..\Assets\VoltDock.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\{#ExeRelPath}
 UninstallDisplayName={#MyAppName} {#MyAppTag}
-Compression=lzma2/max
+Compression={#SetupCompression}
 SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
@@ -49,7 +73,7 @@ RestartApplications=no
 ShowLanguageDialog=auto
 VersionInfoVersion={#MyAppVersion}.0
 VersionInfoProductName={#MyAppName}
-VersionInfoDescription=VoltDock Peripheral Battery Monitor Installer
+VersionInfoDescription={#SetupDescription}
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
@@ -69,19 +93,26 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "autostart"; Description: "{cm:TaskAutoStart}"; GroupDescription: "{cm:AutoStartProgramGroupDescription}"
 
 [Files]
-Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+#if InstallerLayout == "appdir"
+Source: "{#SourceDir}\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
+#else
+Source: "{#SourceDir}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
+#if InstallerLayout == "appdir"
+Name: "{app}\{#MyAppName}"; Filename: "{app}\{#ExeRelPath}"
+#endif
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#ExeRelPath}"
 Name: "{autoprograms}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#ExeRelPath}"; Tasks: desktopicon
 
 [Registry]
 ; Matches AppPreferences.cs LaunchAtLogin key exactly so toggling inside VoltDock stays in sync
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VoltDock"; ValueData: """{app}\{#MyAppExeName}"""; Tasks: autostart; Flags: uninsdeletevalue
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "VoltDock"; ValueData: """{app}\{#ExeRelPath}"""; Tasks: autostart; Flags: uninsdeletevalue
 
 [Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#ExeRelPath}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 procedure StopRunningVoltDock();
@@ -92,9 +123,55 @@ begin
   Sleep(250);
 end;
 
+function GetPreviousUninstaller(): String;
+var
+  KeyPath: String;
+  S: String;
+begin
+  Result := '';
+  KeyPath := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppIdReg}';
+  if IsAdminInstallMode then
+  begin
+    if RegQueryStringValue(HKLM, KeyPath, 'UninstallString', S) then
+      Result := RemoveQuotes(S);
+  end
+  else
+  begin
+    if RegQueryStringValue(HKCU, KeyPath, 'UninstallString', S) then
+      Result := RemoveQuotes(S);
+  end;
+end;
+
+procedure CleanupPreviousInstall();
+var
+  Uninstaller: String;
+  DatFile: String;
+  ResultCode: Integer;
+  WaitTicks: Integer;
+begin
+  // Exact-manifest silent cleanup of previous install so switching layouts or major .NET upgrades
+  // never leaves orphaned DLLs behind while keeping user files and HKCU\Software\VoltDock intact.
+  Uninstaller := GetPreviousUninstaller();
+  if (Uninstaller <> '') and FileExists(Uninstaller) then
+  begin
+    DatFile := ChangeFileExt(Uninstaller, '.dat');
+    if Exec(Uninstaller, '/VERYSILENT /NORESTART /SUPPRESSMSGBOXES', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      WaitTicks := 0;
+      while (WaitTicks < 50) and (FileExists(Uninstaller) or FileExists(DatFile)) do
+      begin
+        Sleep(100);
+        WaitTicks := WaitTicks + 1;
+      end;
+      Sleep(200);
+    end;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   StopRunningVoltDock();
+  CleanupPreviousInstall();
   Result := '';
 end;
 
