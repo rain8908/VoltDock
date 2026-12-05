@@ -155,7 +155,7 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 # Standalone self-contained single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Windows Installers (requires Inno Setup 6)
+# Windows Installers (requires Inno Setup 7)
 iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
 iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss

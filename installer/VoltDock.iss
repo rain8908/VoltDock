@@ -1,4 +1,4 @@
-﻿; VoltDock Windows Installer Script (Inno Setup 6)
+﻿; VoltDock Windows Installer Script (Inno Setup 7, native x64)
 ; Usage:
 ;   Single-file layout (3 files in install dir, ~67.7 MB setup, ~76.6 MB on disk):
 ;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
@@ -65,7 +65,7 @@ UninstallDisplayIcon={app}\{#ExeRelPath}
 UninstallDisplayName={#MyAppName} {#MyAppTag}
 Compression={#SetupCompression}
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dynamic
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
@@ -76,17 +76,20 @@ VersionInfoProductName={#MyAppName}
 VersionInfoDescription={#SetupDescription}
 
 [Languages]
-Name: "chinesesimplified"; MessagesFile: "Languages\ChineseSimplified.isl"
+Name: "chinesesimplified"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+Name: "chinesetraditional"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
 Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "japanese"; MessagesFile: "compiler:Languages\Japanese.isl"
 
 [CustomMessages]
 chinesesimplified.TaskAutoStart=开机自动启动 VoltDock（推荐）
+chinesetraditional.TaskAutoStart=開機自動啟動 VoltDock（推薦）
 english.TaskAutoStart=Launch VoltDock automatically at Windows login (recommended)
 japanese.TaskAutoStart=Windows ログイン時に VoltDock を自動起動する（推奨）
-chinesesimplified.RemoveSettingsConfirm=是否同时清除已保存的 VoltDock 皮肤、置顶设备与轮询设置？
-english.RemoveSettingsConfirm=Would you also like to remove saved VoltDock theme, pinned devices, and polling preferences?
-japanese.RemoveSettingsConfirm=保存済みの VoltDock のテーマ・ピン留め・設定も削除しますか？
+chinesesimplified.RemoveSettingsConfirm=是否同时清除已保存的 VoltDock 皮肤、置顶设备与历史设置？
+chinesetraditional.RemoveSettingsConfirm=是否同時清除已儲存的 VoltDock 主題、釘選裝置與歷史設定？
+english.RemoveSettingsConfirm=Would you also like to remove saved VoltDock theme, device preferences, and battery history?
+japanese.RemoveSettingsConfirm=保存済みの VoltDock のテーマ・設定・バッテリー履歴も削除しますか？
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
