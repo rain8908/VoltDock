@@ -2,6 +2,20 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.3.3] — 2026-12-06
+
+### Fixed
+- **Installer Disk-Verified Version Detection & Stale Registry Resilience (`Services/InstallerEngine.cs`)**:
+  - Fixed a bug where a leftover `HKCU\...\Uninstall\VoltDock` entry (e.g., from an earlier WPF installer test) shadowed later Inno Setup / MSI installs or uninstalls and caused the WPF installer to always report a stale version (such as `v2.3.1`).
+  - `DetectExistingInstallation()` now inspects all candidates across `HKCU`, `HKLM`, `WOW6432Node`, WiX MSI, and Startup entries, ignores orphaned registry keys whose binaries no longer exist on disk, and reads the ground-truth PE version (`ProductVersion` / `FileVersion`) directly from the installed `VoltDock.exe` / `VoltDock.dll`.
+  - When both `app\VoltDock.exe` and root `VoltDock.exe` exist, resolves the active binary via the Startup `Run` target and effective deployment timestamp (`Max(CreationTimeUtc, LastWriteTimeUtc)`).
+- **Complete Legacy Inno Setup / MSI Migration (`Services/InstallerEngine.cs`)**:
+  - Added `DetectAllLegacyInstallations()` so upgrading via the WPF installer always discovers and cleanly migrates any coexisting `HKLM` / `HKCU` Inno Setup or MSI registrations (requesting elevation via `Verb = "runas"` for per-machine entries) instead of stopping early at `HKCU\...\Uninstall\VoltDock`.
+  - Switching to AppDir (`app\`) now also cleans up leftover flat root runtime manifests (`VoltDock.dll`, `VoltDock.deps.json`, `VoltDock.runtimeconfig.json`).
+- **Manifest Version Sync (`app.manifest`)**: synced `<assemblyIdentity version>` to `2.3.3.0`.
+
+---
+
 ## [v2.3.2] — 2026-12-06
 
 ### Added

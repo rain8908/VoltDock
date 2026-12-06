@@ -10,7 +10,7 @@
     <Nullable>enable</Nullable>
     <AssemblyName>VoltDock</AssemblyName>
     <RootNamespace>VoltDock</RootNamespace>
-    <Version>2.3.2</Version>
+    <Version>2.3.3</Version>
     <Product>VoltDock - 外设电量坞</Product>
     <Description>Lightweight Windows taskbar peripheral battery monitor with broad wireless protocol support.</Description>
     <ApplicationIcon>Assets\VoltDock.ico</ApplicationIcon>

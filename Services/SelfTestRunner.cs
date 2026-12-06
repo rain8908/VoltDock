@@ -657,6 +657,80 @@ namespace VoltDock.Services
                 && InstallerEngine.NormalizeLegacyInstallDir(@"d:\VoltDock\VoltDock.exe,0") == @"d:\VoltDock"
                 && InstallerEngine.ExtractExecutablePath(@"""d:\VoltDock\unins000.exe"" /VERYSILENT") == @"d:\VoltDock\unins000.exe");
 
+            // Regression checks for disk-verified version resolution & stale HKCU registry shadowing
+            DateTime tOld = new DateTime(2026, 12, 5, 10, 0, 0, DateTimeKind.Utc);
+            DateTime tNew = new DateTime(2026, 12, 6, 10, 0, 0, DateTimeKind.Utc);
+            ExistingInstallationInfo? resolvedSameDir = InstallerEngine.SelectBestExistingInstallation(
+                new[]
+                {
+                    new ExistingInstallationInfo
+                    {
+                        InstallDir = @"d:\VoltDock",
+                        Version = "2.3.1",
+                        RegistryVersion = "2.3.1",
+                        Kind = ExistingInstallKind.ModernSetup
+                    },
+                    new ExistingInstallationInfo
+                    {
+                        InstallDir = @"d:\VoltDock",
+                        Version = "2.2.0",
+                        RegistryVersion = "2.2.0",
+                        Kind = ExistingInstallKind.InnoSetup,
+                        IsPerMachine = true
+                    }
+                },
+                activeRunExePath: @"d:\VoltDock\VoltDock.exe",
+                diskProbe: dir => dir.Equals(@"d:\VoltDock", StringComparison.OrdinalIgnoreCase)
+                    ? (true, "2.2.0", tNew, @"d:\VoltDock\VoltDock.exe")
+                    : (false, string.Empty, DateTime.MinValue, string.Empty));
+
+            ExistingInstallationInfo? resolvedOrphaned = InstallerEngine.SelectBestExistingInstallation(
+                new[]
+                {
+                    new ExistingInstallationInfo
+                    {
+                        InstallDir = @"C:\Gone\VoltDock",
+                        Version = "2.3.1",
+                        RegistryVersion = "2.3.1",
+                        Kind = ExistingInstallKind.ModernSetup
+                    }
+                },
+                diskProbe: _ => (false, string.Empty, DateTime.MinValue, string.Empty));
+
+            ExistingInstallationInfo? resolvedTwoDirs = InstallerEngine.SelectBestExistingInstallation(
+                new[]
+                {
+                    new ExistingInstallationInfo
+                    {
+                        InstallDir = @"C:\Old\VoltDock",
+                        Version = "2.3.1",
+                        RegistryVersion = "2.3.1",
+                        Kind = ExistingInstallKind.ModernSetup
+                    },
+                    new ExistingInstallationInfo
+                    {
+                        InstallDir = @"d:\VoltDock",
+                        Version = "2.3.2",
+                        RegistryVersion = "2.3.2",
+                        Kind = ExistingInstallKind.Msi
+                    }
+                },
+                diskProbe: dir => dir.Equals(@"d:\VoltDock", StringComparison.OrdinalIgnoreCase)
+                    ? (true, "2.3.2", tNew, @"d:\VoltDock\VoltDock.exe")
+                    : (true, "2.3.1", tOld, @"C:\Old\VoltDock\VoltDock.exe"));
+
+            check("Disk-verified version detection ignores stale registry & orphaned entries",
+                InstallerEngine.NormalizeVersionString("2.2.0+62e34444") == "2.2.0"
+                && InstallerEngine.NormalizeVersionString("v2.3.2.0") == "2.3.2"
+                && InstallerEngine.NormalizeVersionString("0.0.0.0") == string.Empty
+                && resolvedSameDir != null
+                && resolvedSameDir.Version == "2.2.0"
+                && resolvedSameDir.Kind == ExistingInstallKind.InnoSetup
+                && resolvedOrphaned == null
+                && resolvedTwoDirs != null
+                && resolvedTwoDirs.InstallDir == @"d:\VoltDock"
+                && resolvedTwoDirs.Version == "2.3.2");
+
             string sandbox = Path.Combine(tempDir, "installer_sandbox");
             string srcExe = Path.Combine(sandbox, "src", "VoltDock-Setup.exe");
             string targetDir = Path.Combine(sandbox, "installed", "VoltDock");

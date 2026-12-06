@@ -49,6 +49,9 @@ namespace VoltDock.Services
         public string ProductCode { get; init; } = string.Empty;
         public bool IsPerMachine { get; init; }
         public bool FromModernSetup => Kind == ExistingInstallKind.ModernSetup;
+        internal string RegistryVersion { get; init; } = string.Empty;
+        internal string BinaryPath { get; init; } = string.Empty;
+        internal DateTime BinaryLastWriteUtc { get; init; }
     }
 
     public sealed class InstallerResult
@@ -155,28 +158,23 @@ namespace VoltDock.Services
         {
             try
             {
-                // 1. Modern WPF Setup (HKCU)
-                using (RegistryKey? modern = Registry.CurrentUser.OpenSubKey(UninstallSubKey))
-                {
-                    if (modern != null)
-                    {
-                        string loc = NormalizeLegacyInstallDir(modern.GetValue("InstallLocation") as string);
-                        string ver = (modern.GetValue("DisplayVersion") as string ?? string.Empty).Trim();
-                        if (!string.IsNullOrWhiteSpace(loc))
-                        {
-                            return new ExistingInstallationInfo
-                            {
-                                InstallDir = loc,
-                                Version = ver,
-                                Kind = ExistingInstallKind.ModernSetup,
-                                UninstallString = modern.GetValue("UninstallString") as string ?? string.Empty,
-                                IsPerMachine = false
-                            };
-                        }
-                    }
-                }
+                var candidates = CollectRegistryInstallCandidates();
+                string activeRunExe = ReadActiveRunExecutablePath();
+                return SelectBestExistingInstallation(candidates, activeRunExe);
+            }
+            catch
+            {
+                // Ignore registry read failures
+                return null;
+            }
+        }
 
-                // 2. Scan Uninstall roots across HKCU, HKLM (64-bit), and HKLM (WOW6432Node) for Inno Setup / MSI / prior VoltDock installs
+        public static List<ExistingInstallationInfo> DetectAllLegacyInstallations()
+        {
+            var legacy = new List<ExistingInstallationInfo>();
+            var seenKeys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
                 var roots = new (RegistryKey Hive, string Path, bool PerMachine)[]
                 {
                     (Registry.CurrentUser, UninstallRootSubKey, false),
@@ -186,48 +184,19 @@ namespace VoltDock.Services
 
                 foreach (var (hive, rootPath, perMachine) in roots)
                 {
-                    ExistingInstallationInfo? found = ScanUninstallRoot(hive, rootPath, perMachine);
-                    if (found != null)
+                    foreach (ExistingInstallationInfo item in ScanUninstallRootAll(hive, rootPath, perMachine))
                     {
-                        return found;
-                    }
-                }
-
-                // 3. WiX MSI Remember Property (HKCU)
-                using (RegistryKey? msi = Registry.CurrentUser.OpenSubKey(LegacyMsiSubKey))
-                {
-                    if (msi != null)
-                    {
-                        string loc = NormalizeLegacyInstallDir(msi.GetValue("InstallFolder") as string);
-                        if (!string.IsNullOrWhiteSpace(loc))
+                        if (item.Kind != ExistingInstallKind.InnoSetup && item.Kind != ExistingInstallKind.Msi)
                         {
-                            return new ExistingInstallationInfo
-                            {
-                                InstallDir = loc,
-                                Version = string.Empty,
-                                Kind = ExistingInstallKind.Msi,
-                                IsPerMachine = false
-                            };
+                            continue;
                         }
-                    }
-                }
 
-                // 4. Fallback: Startup Run key (verify directory still exists on disk)
-                using (RegistryKey? run = Registry.CurrentUser.OpenSubKey(RunSubKey))
-                {
-                    if (run?.GetValue(RunValueName) is string runCmd && !string.IsNullOrWhiteSpace(runCmd))
-                    {
-                        string exePath = ExtractExecutablePath(runCmd);
-                        string loc = NormalizeLegacyInstallDir(exePath);
-                        if (!string.IsNullOrWhiteSpace(loc) && Directory.Exists(loc))
+                        string dedup = !string.IsNullOrWhiteSpace(item.ProductCode)
+                            ? $"msi:{item.ProductCode}"
+                            : $"{item.Kind}:{item.IsPerMachine}:{item.UninstallString}";
+                        if (seenKeys.Add(dedup))
                         {
-                            return new ExistingInstallationInfo
-                            {
-                                InstallDir = loc,
-                                Version = string.Empty,
-                                Kind = ExistingInstallKind.StartupEntry,
-                                IsPerMachine = false
-                            };
+                            legacy.Add(item);
                         }
                     }
                 }
@@ -237,20 +206,349 @@ namespace VoltDock.Services
                 // Ignore registry read failures
             }
 
-            return null;
+            return legacy;
         }
 
-        private static ExistingInstallationInfo? ScanUninstallRoot(RegistryKey hive, string rootSubKey, bool perMachine)
+        private static List<ExistingInstallationInfo> CollectRegistryInstallCandidates()
         {
-            using RegistryKey? root = hive.OpenSubKey(rootSubKey);
-            if (root == null)
+            var candidates = new List<ExistingInstallationInfo>();
+
+            // 1. Modern WPF Setup (HKCU)
+            using (RegistryKey? modern = Registry.CurrentUser.OpenSubKey(UninstallSubKey))
+            {
+                if (modern != null)
+                {
+                    string loc = NormalizeLegacyInstallDir(modern.GetValue("InstallLocation") as string);
+                    string regVer = NormalizeVersionString(modern.GetValue("DisplayVersion") as string);
+                    if (!string.IsNullOrWhiteSpace(loc))
+                    {
+                        candidates.Add(new ExistingInstallationInfo
+                        {
+                            InstallDir = loc,
+                            Version = regVer,
+                            RegistryVersion = regVer,
+                            Kind = ExistingInstallKind.ModernSetup,
+                            UninstallString = modern.GetValue("UninstallString") as string ?? string.Empty,
+                            IsPerMachine = false
+                        });
+                    }
+                }
+            }
+
+            // 2. Scan Uninstall roots across HKCU, HKLM (64-bit), and HKLM (WOW6432Node) for Inno Setup / MSI / prior VoltDock installs
+            var roots = new (RegistryKey Hive, string Path, bool PerMachine)[]
+            {
+                (Registry.CurrentUser, UninstallRootSubKey, false),
+                (Registry.LocalMachine, UninstallRootSubKey, true),
+                (Registry.LocalMachine, UninstallWow64RootSubKey, true)
+            };
+
+            foreach (var (hive, rootPath, perMachine) in roots)
+            {
+                candidates.AddRange(ScanUninstallRootAll(hive, rootPath, perMachine));
+            }
+
+            // 3. WiX MSI Remember Property (HKCU)
+            using (RegistryKey? msi = Registry.CurrentUser.OpenSubKey(LegacyMsiSubKey))
+            {
+                if (msi != null)
+                {
+                    string loc = NormalizeLegacyInstallDir(msi.GetValue("InstallFolder") as string);
+                    if (!string.IsNullOrWhiteSpace(loc))
+                    {
+                        candidates.Add(new ExistingInstallationInfo
+                        {
+                            InstallDir = loc,
+                            Version = string.Empty,
+                            RegistryVersion = string.Empty,
+                            Kind = ExistingInstallKind.Msi,
+                            IsPerMachine = false
+                        });
+                    }
+                }
+            }
+
+            // 4. Fallback: Startup Run key
+            string runExe = ReadActiveRunExecutablePath();
+            if (!string.IsNullOrWhiteSpace(runExe))
+            {
+                string loc = NormalizeLegacyInstallDir(runExe);
+                if (!string.IsNullOrWhiteSpace(loc))
+                {
+                    candidates.Add(new ExistingInstallationInfo
+                    {
+                        InstallDir = loc,
+                        Version = string.Empty,
+                        RegistryVersion = string.Empty,
+                        Kind = ExistingInstallKind.StartupEntry,
+                        IsPerMachine = false
+                    });
+                }
+            }
+
+            return candidates;
+        }
+
+        private static string ReadActiveRunExecutablePath()
+        {
+            try
+            {
+                using RegistryKey? run = Registry.CurrentUser.OpenSubKey(RunSubKey);
+                if (run?.GetValue(RunValueName) is string runCmd && !string.IsNullOrWhiteSpace(runCmd))
+                {
+                    return ExtractExecutablePath(runCmd);
+                }
+            }
+            catch
+            {
+                // Ignore Run key read failures
+            }
+            return string.Empty;
+        }
+
+        internal static ExistingInstallationInfo? SelectBestExistingInstallation(
+            IEnumerable<ExistingInstallationInfo> rawCandidates,
+            string? activeRunExePath = null,
+            Func<string, (bool Exists, string Version, DateTime LastWriteUtc, string BinaryPath)>? diskProbe = null)
+        {
+            Func<string, (bool Exists, string Version, DateTime LastWriteUtc, string BinaryPath)> probe =
+                diskProbe ?? (dir => ProbeInstalledBinaryOnDisk(dir, activeRunExePath));
+            string normalizedRunDir = NormalizeLegacyInstallDir(activeRunExePath);
+            var verified = new List<ExistingInstallationInfo>();
+
+            foreach (ExistingInstallationInfo candidate in rawCandidates)
+            {
+                if (string.IsNullOrWhiteSpace(candidate.InstallDir))
+                {
+                    continue;
+                }
+
+                var disk = probe(candidate.InstallDir);
+                if (!disk.Exists)
+                {
+                    // Skip orphaned/stale registry entries whose files were already uninstalled or deleted
+                    continue;
+                }
+
+                string regVer = NormalizeVersionString(
+                    !string.IsNullOrWhiteSpace(candidate.RegistryVersion) ? candidate.RegistryVersion : candidate.Version);
+                string resolvedVer = !string.IsNullOrWhiteSpace(disk.Version) ? disk.Version : regVer;
+
+                verified.Add(new ExistingInstallationInfo
+                {
+                    InstallDir = candidate.InstallDir,
+                    Version = resolvedVer,
+                    RegistryVersion = regVer,
+                    Kind = candidate.Kind,
+                    UninstallString = candidate.UninstallString,
+                    ProductCode = candidate.ProductCode,
+                    IsPerMachine = candidate.IsPerMachine,
+                    BinaryPath = disk.BinaryPath,
+                    BinaryLastWriteUtc = disk.LastWriteUtc
+                });
+            }
+
+            if (verified.Count == 0)
             {
                 return null;
             }
 
+            // Pick the active on-disk installation:
+            // 1. Newest actual binary on disk (tolerating 2-second timestamp jitter)
+            // 2. Entry whose registry DisplayVersion actually matches the real on-disk version
+            //    (avoids picking a stale HKCU ModernSetup entry when Inno/MSI later overwrote the same folder)
+            // 3. Entry matching active HKCU\Run target
+            // 4. Kind priority: ModernSetup > InnoSetup > Msi > StartupEntry
+            DateTime newestWrite = verified.Max(v => v.BinaryLastWriteUtc);
+            return verified
+                .OrderByDescending(v => (newestWrite - v.BinaryLastWriteUtc).TotalSeconds <= 2.0 ? 1 : 0)
+                .ThenByDescending(v => v.BinaryLastWriteUtc)
+                .ThenByDescending(v => !string.IsNullOrWhiteSpace(v.RegistryVersion)
+                    && string.Equals(v.RegistryVersion, v.Version, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenByDescending(v => !string.IsNullOrWhiteSpace(normalizedRunDir)
+                    && string.Equals(v.InstallDir, normalizedRunDir, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+                .ThenBy(v => v.Kind switch
+                {
+                    ExistingInstallKind.ModernSetup => 0,
+                    ExistingInstallKind.InnoSetup => 1,
+                    ExistingInstallKind.Msi => 2,
+                    _ => 3
+                })
+                .First();
+        }
+
+        internal static (bool Exists, string Version, DateTime LastWriteUtc, string BinaryPath) ProbeInstalledBinaryOnDisk(
+            string installDir,
+            string? preferredExePath = null)
+        {
+            if (string.IsNullOrWhiteSpace(installDir))
+            {
+                return (false, string.Empty, DateTime.MinValue, string.Empty);
+            }
+
+            string appExe = Path.Combine(installDir, "app", TargetExeName);
+            string rootExe = Path.Combine(installDir, TargetExeName);
+            bool hasApp = File.Exists(appExe);
+            bool hasRoot = File.Exists(rootExe);
+
+            if (!hasApp && !hasRoot)
+            {
+                return (false, string.Empty, DateTime.MinValue, string.Empty);
+            }
+
+            static DateTime GetEffectiveDeployTimeUtc(string path)
+            {
+                DateTime write = File.GetLastWriteTimeUtc(path);
+                DateTime create = File.GetCreationTimeUtc(path);
+                return create > write ? create : write;
+            }
+
+            string chosenExe;
+            DateTime chosenTime;
+            if (hasApp && hasRoot)
+            {
+                if (!string.IsNullOrWhiteSpace(preferredExePath)
+                    && string.Equals(Path.GetFullPath(preferredExePath), Path.GetFullPath(rootExe), StringComparison.OrdinalIgnoreCase))
+                {
+                    chosenExe = rootExe;
+                    chosenTime = GetEffectiveDeployTimeUtc(rootExe);
+                }
+                else if (!string.IsNullOrWhiteSpace(preferredExePath)
+                    && string.Equals(Path.GetFullPath(preferredExePath), Path.GetFullPath(appExe), StringComparison.OrdinalIgnoreCase))
+                {
+                    chosenExe = appExe;
+                    chosenTime = GetEffectiveDeployTimeUtc(appExe);
+                }
+                else
+                {
+                    DateTime appTime = GetEffectiveDeployTimeUtc(appExe);
+                    DateTime rootTime = GetEffectiveDeployTimeUtc(rootExe);
+                    if (rootTime > appTime.AddSeconds(1))
+                    {
+                        chosenExe = rootExe;
+                        chosenTime = rootTime;
+                    }
+                    else
+                    {
+                        chosenExe = appExe;
+                        chosenTime = appTime;
+                    }
+                }
+            }
+            else if (hasApp)
+            {
+                chosenExe = appExe;
+                chosenTime = GetEffectiveDeployTimeUtc(appExe);
+            }
+            else
+            {
+                chosenExe = rootExe;
+                chosenTime = GetEffectiveDeployTimeUtc(rootExe);
+            }
+
+            string version = TryReadBinaryVersion(chosenExe);
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                string? dir = Path.GetDirectoryName(chosenExe);
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    string siblingDll = Path.Combine(dir, "VoltDock.dll");
+                    if (File.Exists(siblingDll))
+                    {
+                        version = TryReadBinaryVersion(siblingDll);
+                    }
+                }
+            }
+
+            return (true, version, chosenTime, chosenExe);
+        }
+
+        internal static string TryReadBinaryVersion(string filePath)
+        {
+            try
+            {
+                if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+                {
+                    return string.Empty;
+                }
+
+                FileVersionInfo info = FileVersionInfo.GetVersionInfo(filePath);
+                string product = NormalizeVersionString(info.ProductVersion);
+                if (!string.IsNullOrWhiteSpace(product))
+                {
+                    return product;
+                }
+
+                string fileVer = NormalizeVersionString(info.FileVersion);
+                if (!string.IsNullOrWhiteSpace(fileVer))
+                {
+                    return fileVer;
+                }
+            }
+            catch
+            {
+                // Ignore unreadable PE headers
+            }
+
+            return string.Empty;
+        }
+
+        internal static string NormalizeVersionString(string? raw)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                return string.Empty;
+            }
+
+            string s = raw.Trim().TrimStart('v', 'V');
+            int plusIdx = s.IndexOf('+');
+            if (plusIdx >= 0)
+            {
+                s = s.Substring(0, plusIdx).Trim();
+            }
+
+            if (string.IsNullOrWhiteSpace(s))
+            {
+                return string.Empty;
+            }
+
+            string core = s;
+            string pre = string.Empty;
+            int dashIdx = s.IndexOf('-');
+            if (dashIdx > 0)
+            {
+                core = s.Substring(0, dashIdx);
+                pre = s.Substring(dashIdx);
+            }
+
+            if (Version.TryParse(core, out Version? parsed) && parsed != null)
+            {
+                if (parsed.Major == 0 && parsed.Minor == 0 && parsed.Build <= 0 && parsed.Revision <= 0)
+                {
+                    return string.Empty;
+                }
+
+                string formatted = parsed.Revision > 0
+                    ? $"{parsed.Major}.{parsed.Minor}.{Math.Max(0, parsed.Build)}.{parsed.Revision}"
+                    : $"{parsed.Major}.{parsed.Minor}.{Math.Max(0, parsed.Build)}";
+                return formatted + pre;
+            }
+
+            return s;
+        }
+
+        private static List<ExistingInstallationInfo> ScanUninstallRootAll(RegistryKey hive, string rootSubKey, bool perMachine)
+        {
+            var results = new List<ExistingInstallationInfo>();
+            using RegistryKey? root = hive.OpenSubKey(rootSubKey);
+            if (root == null)
+            {
+                return results;
+            }
+
             foreach (string subName in root.GetSubKeyNames())
             {
-                if (string.Equals(subName, "VoltDock", StringComparison.OrdinalIgnoreCase))
+                if (!perMachine && string.Equals(subName, "VoltDock", StringComparison.OrdinalIgnoreCase))
                 {
                     continue;
                 }
@@ -297,16 +595,17 @@ namespace VoltDock.Services
                         && (uninstStr.Contains("msiexec", StringComparison.OrdinalIgnoreCase)
                             || Equals(sub.GetValue("WindowsInstaller"), 1));
 
-                    string version = (sub.GetValue("DisplayVersion") as string ?? string.Empty).Trim().TrimStart('v', 'V');
-                    return new ExistingInstallationInfo
+                    string version = NormalizeVersionString(sub.GetValue("DisplayVersion") as string);
+                    results.Add(new ExistingInstallationInfo
                     {
                         InstallDir = loc,
                         Version = version,
+                        RegistryVersion = version,
                         Kind = isInno ? ExistingInstallKind.InnoSetup : (isMsi ? ExistingInstallKind.Msi : ExistingInstallKind.ModernSetup),
                         UninstallString = uninstStr,
                         ProductCode = isMsi && subName.StartsWith("{", StringComparison.Ordinal) ? subName : string.Empty,
                         IsPerMachine = perMachine
-                    };
+                    });
                 }
                 catch
                 {
@@ -314,7 +613,7 @@ namespace VoltDock.Services
                 }
             }
 
-            return null;
+            return results;
         }
 
         internal static string ExtractExecutablePath(string commandLine)
@@ -414,11 +713,14 @@ namespace VoltDock.Services
 
                 if (writeRegistry)
                 {
-                    ExistingInstallationInfo? existing = DetectExistingInstallation();
-                    if (existing != null && (existing.Kind == ExistingInstallKind.InnoSetup || existing.Kind == ExistingInstallKind.Msi))
+                    List<ExistingInstallationInfo> legacyInstalls = DetectAllLegacyInstallations();
+                    if (legacyInstalls.Count > 0)
                     {
                         onProgress?.Invoke(26, Localizer.T("setup.step_migrate_old"));
-                        MigrateLegacyInstallation(existing);
+                        foreach (ExistingInstallationInfo legacy in legacyInstalls)
+                        {
+                            MigrateLegacyInstallation(legacy);
+                        }
                     }
                 }
 
@@ -427,11 +729,14 @@ namespace VoltDock.Services
 
                 if (useAppDir)
                 {
-                    // Clean up prior single-file binary in root if user switched from SingleFile -> AppDir
+                    // Clean up prior root single-file/flat files if user switched from SingleFile or flat Inno -> AppDir
                     string oldRootExe = Path.Combine(targetDir, TargetExeName);
                     if (!string.Equals(Path.GetFullPath(sourceExe), Path.GetFullPath(oldRootExe), StringComparison.OrdinalIgnoreCase))
                     {
                         TryDeleteFile(oldRootExe);
+                        TryDeleteFile(Path.Combine(targetDir, "VoltDock.dll"));
+                        TryDeleteFile(Path.Combine(targetDir, "VoltDock.deps.json"));
+                        TryDeleteFile(Path.Combine(targetDir, "VoltDock.runtimeconfig.json"));
                     }
 
                     // Extract fresh app\ subfolder directly from our own .NET 10 single-file bundle + host/CLR overlay
@@ -809,6 +1114,7 @@ namespace VoltDock.Services
                             FileName = uninsExe,
                             Arguments = "/VERYSILENT /NORESTART /SUPPRESSMSGBOXES",
                             UseShellExecute = existing.IsPerMachine,
+                            Verb = existing.IsPerMachine ? "runas" : string.Empty,
                             CreateNoWindow = !existing.IsPerMachine,
                             WindowStyle = ProcessWindowStyle.Hidden
                         };
@@ -830,6 +1136,7 @@ namespace VoltDock.Services
                         FileName = "msiexec.exe",
                         Arguments = $"/x {existing.ProductCode} /qn /norestart",
                         UseShellExecute = existing.IsPerMachine,
+                        Verb = existing.IsPerMachine ? "runas" : string.Empty,
                         CreateNoWindow = !existing.IsPerMachine,
                         WindowStyle = ProcessWindowStyle.Hidden
                     };
