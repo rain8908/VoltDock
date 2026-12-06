@@ -7,7 +7,7 @@ All notable changes to **VoltDock** are documented in this file.
 ### Added
 - **Brand-New Modern WPF One-Click Installer & Uninstaller (`UI/SetupWindow.cs`, `Services/InstallerEngine.cs`, `Services/SingleFileBundleExtractor.cs`, `Native/ShellLinkHelper.cs`)**:
   - Borderless rounded Obsidian/Studio card UI matching VoltDock's visual language (auto dark/light tracking + quick theme toggle, 4 languages, native Win11 `OpenFolderDialog`, tactile toggle switches, silent CLI `--setup --quiet` / `--uninstall --quiet`).
-  - Powers **both** `setup-singlefile.exe` (clean 1-file install directory) and `setup-appdir.exe` (extracts its own `.NET 10` bundle + 7.8 MB host/CLR overlay directly to `app\` in ~0.6s for fastest cold launch, with zero duplicate `.NET` runtime bloat and layout switching right inside Custom Options).
+  - Unified `VoltDock-v2.3.2-win-x64-setup.exe` lets users choose between **AppDir** (extracts its own `.NET 10` bundle + 7.8 MB host/CLR overlay directly to `app\` in ~0.6s for fastest cold launch with zero duplicate runtime) and **Single-File** (clean 1-file install directory) right inside Custom Options.
   - Automatically detects prior VoltDock installations across `HKCU`, `HKLM`, `WOW6432Node`, WiX MSI, and Startup entries, pre-fills the existing install path, and cleanly migrates legacy Inno Setup / MSI installations while preserving `%LocalAppData%\VoltDock` settings and 14-day history.
   - Matching modern Uninstall dialog registered in Windows *Apps & Features*, with optional settings/history purge and zero-residue self-cleanup.
 - **Upgraded Polling Intervals (`10s`, `30s`, `1m`, `3m`, `5m`, and Custom `5s – 60m`)** (`Services/AppPreferences.cs`, `UI/ControlCenterWindow.cs`, `UI/QuickFlyoutWindow.cs`):

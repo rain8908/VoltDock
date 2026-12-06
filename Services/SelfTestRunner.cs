@@ -711,6 +711,23 @@ namespace VoltDock.Services
                 && !File.Exists(desktopLnk)
                 && !File.Exists(startLnk)
                 && !Directory.Exists(dataDir));
+
+            if (SingleFileBundleExtractor.HasEmbeddedAppDirOverlay())
+            {
+                using Stream? overlay = typeof(SingleFileBundleExtractor).Assembly.GetManifestResourceStream(SingleFileBundleExtractor.OverlayResourceName);
+                bool validOverlay = false;
+                if (overlay != null)
+                {
+                    using var zip = new System.IO.Compression.ZipArchive(overlay, System.IO.Compression.ZipArchiveMode.Read);
+                    var names = new HashSet<string>(zip.Entries.Select(e => e.Name), StringComparer.OrdinalIgnoreCase);
+                    validOverlay = names.Contains("VoltDock.exe")
+                        && names.Contains("coreclr.dll")
+                        && names.Contains("hostfxr.dll")
+                        && names.Contains("hostpolicy.dll")
+                        && names.Contains("VoltDock.deps.json");
+                }
+                check("Embedded AppDir overlay archive integrity", validOverlay);
+            }
         }
     }
 }

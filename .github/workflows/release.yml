@@ -53,15 +53,14 @@ jobs:
           dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
           Copy-Item dist/portable/VoltDock.exe "dist/VoltDock-$v-win-x64-portable.exe"
 
-      - name: Publish standalone & Modern WPF single-file installer
+      - name: Publish standalone win-x64 EXE (self-contained, MiSans embedded)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
           Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-standalone.exe"
-          Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-setup-singlefile.exe"
 
-      - name: Build Modern WPF AppDir installer (zero duplicate runtime)
+      - name: Build unified Modern WPF Installer (AppDir + Single-File switchable)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
@@ -69,9 +68,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           ./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-unified --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Copy-Item dist/setup-appdir/VoltDock.exe "dist/VoltDock-$v-win-x64-setup-appdir.exe"
+          Copy-Item dist/setup-unified/VoltDock.exe "dist/VoltDock-$v-win-x64-setup.exe"
 
       - name: Build Windows Installer MSI (WiX 5.0.2)
         shell: pwsh
@@ -95,8 +94,7 @@ jobs:
           foreach ($bin in @(
             ".\dist\VoltDock-$v-win-x64-portable.exe",
             ".\dist\VoltDock-$v-win-x64-standalone.exe",
-            ".\dist\VoltDock-$v-win-x64-setup-singlefile.exe",
-            ".\dist\VoltDock-$v-win-x64-setup-appdir.exe",
+            ".\dist\VoltDock-$v-win-x64-setup.exe",
             ".\dist\installer-payload\VoltDock.exe"
           )) {
             Write-Host "Self-testing $bin ..."
@@ -109,8 +107,7 @@ jobs:
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           $files = @(
-            "VoltDock-$v-win-x64-setup-singlefile.exe",
-            "VoltDock-$v-win-x64-setup-appdir.exe",
+            "VoltDock-$v-win-x64-setup.exe",
             "VoltDock-$v-win-x64.msi",
             "VoltDock-$v-win-x64-portable.exe",
             "VoltDock-$v-win-x64-standalone.exe"
@@ -127,8 +124,7 @@ jobs:
         with:
           name: VoltDock-${{ steps.ver.outputs.version }}-win-x64
           path: |
-            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-singlefile.exe
-            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-appdir.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64.msi
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe
@@ -150,8 +146,7 @@ jobs:
               '',
               '| File | Description | Requirement |',
               '| :--- | :--- | :--- |',
-              "| ``VoltDock-$v-win-x64-setup-singlefile.exe`` | **Recommended** Modern WPF One-Click Installer — 1-file clean install dir, auto dark/light & MiSans (~82.6 MB) | Windows 10 / 11 x64 |",
-              "| ``VoltDock-$v-win-x64-setup-appdir.exe`` | Modern WPF One-Click Installer — unpacked ``app\`` subfolder for fastest cold start (~90.4 MB) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64-setup.exe`` | **Recommended** Modern WPF One-Click Installer — AppDir (`app\`) or Single-File switchable in UI, auto path migration & MiSans (~95.5 MB) | Windows 10 / 11 x64 |",
               "| ``VoltDock-$v-win-x64.msi`` | Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, silent `msiexec /i ... /qn`) | Windows 10 / 11 x64 |",
               "| ``VoltDock-$v-win-x64-portable.exe`` | Lightweight single-file portable build with embedded MiSans (~15.9 MB) | [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |",
               "| ``VoltDock-$v-win-x64-standalone.exe`` | Zero-install self-contained single-file build with embedded MiSans (~82.6 MB) | Windows 10 / 11 x64 |",
@@ -171,8 +166,7 @@ jobs:
           name: ${{ steps.ver.outputs.version }}
           body_path: dist/release-body.md
           files: |
-            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-singlefile.exe
-            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup-appdir.exe
+            dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-setup.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64.msi
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-portable.exe
             dist/VoltDock-${{ steps.ver.outputs.version }}-win-x64-standalone.exe

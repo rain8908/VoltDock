@@ -17,6 +17,7 @@ namespace VoltDock.Services
     public static class SingleFileBundleExtractor
     {
         public const string OverlayEntryName = "appdir-overlay.zip";
+        public const string OverlayResourceName = "VoltDock.appdir-overlay.zip";
 
         // Official .NET single-file bundle marker: SHA-256 of ".net core bundle"
         private static readonly byte[] BundleSignature =
@@ -27,8 +28,14 @@ namespace VoltDock.Services
             0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae
         };
 
-        public static bool HasEmbeddedAppDirOverlay(string? exePath)
+        public static bool HasEmbeddedAppDirOverlay(string? exePath = null)
         {
+            // Fast path: check embedded resource in current assembly (zero disk scan, zero IncludeAllContentForSelfExtract)
+            if (typeof(SingleFileBundleExtractor).Assembly.GetManifestResourceInfo(OverlayResourceName) != null)
+            {
+                return true;
+            }
+
             if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
             {
                 return false;
@@ -68,19 +75,23 @@ namespace VoltDock.Services
                 throw new InvalidDataException("Installer executable does not contain a valid .NET single-file bundle.");
             }
 
-            SingleFileBundleEntry? overlayEntry = null;
-            for (int i = 0; i < entries.Count; i++)
+            using Stream? embeddedOverlayStream = typeof(SingleFileBundleExtractor).Assembly.GetManifestResourceStream(OverlayResourceName);
+            SingleFileBundleEntry? bundleOverlayEntry = null;
+            if (embeddedOverlayStream == null)
             {
-                if (string.Equals(entries[i].RelativePath, OverlayEntryName, StringComparison.OrdinalIgnoreCase))
+                for (int i = 0; i < entries.Count; i++)
                 {
-                    overlayEntry = entries[i];
-                    break;
+                    if (string.Equals(entries[i].RelativePath, OverlayEntryName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        bundleOverlayEntry = entries[i];
+                        break;
+                    }
                 }
             }
 
-            if (overlayEntry == null)
+            if (embeddedOverlayStream == null && bundleOverlayEntry == null)
             {
-                throw new InvalidDataException("Installer bundle does not contain AppDir runtime overlay.");
+                throw new InvalidDataException("Installer does not contain AppDir runtime overlay.");
             }
 
             Directory.CreateDirectory(targetAppDir);
@@ -133,9 +144,9 @@ namespace VoltDock.Services
             }
 
             // 2. Extract the small host/CLR overlay zip (VoltDock.exe apphost, coreclr.dll, hostfxr.dll, hostpolicy.dll, deps.json, etc.)
-            byte[] overlayBytes = ReadEntryBytes(fs, overlayEntry);
-            using (var ms = new MemoryStream(overlayBytes, writable: false))
-            using (var zip = new ZipArchive(ms, ZipArchiveMode.Read))
+            Stream overlayZipStream = embeddedOverlayStream ?? new MemoryStream(ReadEntryBytes(fs, bundleOverlayEntry!), writable: false);
+            using (overlayZipStream)
+            using (var zip = new ZipArchive(overlayZipStream, ZipArchiveMode.Read))
             {
                 foreach (ZipArchiveEntry ze in zip.Entries)
                 {

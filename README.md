@@ -123,9 +123,8 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
-- **`VoltDock-v2.3.2-win-x64-setup-singlefile.exe`** (~82.6 MB, **Recommended**): Modern WPF One-Click Installer (borderless rounded Obsidian/Studio card UI, auto dark/light & 4 languages, auto-detects & migrates previous install path, clean 1-file install dir, embedded MiSans, modern Uninstall dialog).
-- **`VoltDock-v2.3.2-win-x64-setup-appdir.exe`** (~90.4 MB): Modern WPF One-Click Installer with unpacked `app\` subfolder for fastest cold launch (extracts its own `.NET 10` bundle in ~0.6s with zero duplicate runtime; includes in-UI layout selector).
-- **`VoltDock-v2.3.2-win-x64.msi`** (~76 MB): Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, 1-file install dir, enterprise `msiexec /i ... /qn` silent deployment & clean major upgrades).
+- **`VoltDock-v2.3.2-win-x64-setup.exe`** (~95.5 MB, **Recommended**): Unified Modern WPF One-Click Installer (borderless rounded Obsidian/Studio card UI, auto dark/light & 4 languages, auto-detects & migrates previous install path, embedded MiSans, switchable **AppDir (`app\`) / Single-File** layout in UI, and matching modern Uninstall dialog).
+- **`VoltDock-v2.3.2-win-x64.msi`** (~76.8 MB): Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, 1-file install dir, enterprise `msiexec /i ... /qn` silent deployment & clean major upgrades).
 - **`VoltDock-v2.3.2-win-x64-portable.exe`** (~15.9 MB): Lightweight portable single-file EXE with embedded MiSans (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
 - **`VoltDock-v2.3.2-win-x64-standalone.exe`** (~82.6 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime and embedded MiSans.
 
@@ -156,13 +155,13 @@ dotnet build -c Release --nologo
 # Portable single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
 
-# Standalone EXE & Modern WPF Single-File Installer (rename/copy to *-setup-singlefile.exe)
+# Standalone self-contained single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Modern WPF AppDir Installer & native WiX 5 MSI
+# Unified Modern WPF Installer (setup.exe) & native WiX 5 MSI
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
 ./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-unified --nologo
 wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.2.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.2-win-x64.msi
 ```
 

@@ -123,9 +123,8 @@
 
 前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载（文件名自动携带版本号 `vX.Y.Z` 并附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.3.2-win-x64-setup-singlefile.exe`**（约 82.6 MB，**推荐**）：自研现代 WPF 一键安装器（无边框圆角 Obsidian/Studio 双主题自适应、4 语界面、自动读取并预填老版本路径、平滑迁移旧安装、极简 1 文件安装目录、内置 MiSans 字体及同款现代卸载弹窗）。
-- **`VoltDock-v2.3.2-win-x64-setup-appdir.exe`**（约 90.4 MB）：自研现代 WPF `AppDir` 一键安装器，将运行库解压至 `app\` 子目录获得最快冷启动，根目录仅保留启动快捷方式，并支持在自定义选项中自由切换布局。
-- **`VoltDock-v2.3.2-win-x64.msi`**（约 76 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
+- **`VoltDock-v2.3.2-win-x64-setup.exe`**（约 95.5 MB，**推荐**）：统一自研现代 WPF 一键安装/卸载器（无边框圆角 Obsidian/Studio 双主题自适应、4 语界面、自动读取并预填老版本路径、平滑迁移旧安装、内置 MiSans 字体，并在自定义选项中支持自由切换 **AppDir 极速目录 (`app\`) / 单文件纯净 (1 文件)**）。
+- **`VoltDock-v2.3.2-win-x64.msi`**（约 76.8 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
 - **`VoltDock-v2.3.2-win-x64-portable.exe`**（约 15.9 MB）：轻量便携单文件版（内置 MiSans 字体），需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
 - **`VoltDock-v2.3.2-win-x64-standalone.exe`**（约 82.6 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时与 MiSans 字体，双击即用。
 
@@ -156,13 +155,13 @@ dotnet build -c Release --nologo
 # 打包轻量便携单文件版
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
 
-# 打包免装运行时独立单文件版与现代 WPF 单文件安装器（复制为 *-setup-singlefile.exe）
+# 打包免装运行时独立单文件版
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# 打包现代 WPF AppDir 安装器与原生 MSI（WiX 5）
+# 打包统一现代 WPF 安装器（setup.exe）与原生 MSI（WiX 5）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
 ./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
-dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-unified --nologo
 wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.2.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.2-win-x64.msi
 ```
 

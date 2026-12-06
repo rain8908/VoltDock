@@ -30,12 +30,8 @@
     <Resource Include="Assets\Fonts\MiSans-*.ttf" />
   </ItemGroup>
 
-  <PropertyGroup Condition="'$(AppDirOverlayZip)' != '' And Exists('$(AppDirOverlayZip)')">
-    <IncludeAllContentForSelfExtract>true</IncludeAllContentForSelfExtract>
-  </PropertyGroup>
-
   <ItemGroup Condition="'$(AppDirOverlayZip)' != '' And Exists('$(AppDirOverlayZip)')">
-    <Content Include="$(AppDirOverlayZip)" Link="appdir-overlay.zip" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="false" />
+    <EmbeddedResource Include="$(AppDirOverlayZip)" LogicalName="VoltDock.appdir-overlay.zip" />
   </ItemGroup>
 
 </Project>
