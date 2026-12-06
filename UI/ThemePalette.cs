@@ -11,6 +11,29 @@ namespace VoltDock.UI
     {
         public static int LowBatteryThreshold { get; set; } = 20;
 
+        public static bool HasEmbeddedMiSans =>
+#if HAS_EMBEDDED_MISANS
+            true;
+#else
+            false;
+#endif
+
+        private static readonly Lazy<FontFamily> SharedUiFont = new(CreateUiFontFamily);
+
+        private static FontFamily CreateUiFontFamily()
+        {
+#if HAS_EMBEDDED_MISANS
+            // Accessing Application.ResourceAssembly triggers Application's static constructor, which registers
+            // WPF's pack://application:,,, resource resolver even before new Application() runs (e.g. --self-test).
+            _ = Application.ResourceAssembly;
+            return new FontFamily(
+                new Uri("pack://application:,,,/VoltDock;component/Assets/Fonts/"),
+                "./#MiSans, MiSans, MiSans VF, Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+#else
+            return new FontFamily("MiSans, MiSans VF, Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+#endif
+        }
+
         public UiTheme Theme { get; }
         public string DisplayName { get; }
         public string BadgeText { get; }
@@ -268,7 +291,7 @@ namespace VoltDock.UI
 
         private static ThemePalette BuildObsidian()
         {
-            var uiFont = new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+            FontFamily uiFont = SharedUiFont.Value;
             var monoFont = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
             var winBg = new LinearGradientBrush(
@@ -331,7 +354,7 @@ namespace VoltDock.UI
 
         private static ThemePalette BuildTelemetry()
         {
-            var uiFont = new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+            FontFamily uiFont = SharedUiFont.Value;
             var monoFont = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
             var tileGroup = new DrawingGroup();
@@ -404,7 +427,7 @@ namespace VoltDock.UI
 
         private static ThemePalette BuildStudio()
         {
-            var uiFont = new FontFamily("Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI");
+            FontFamily uiFont = SharedUiFont.Value;
             var monoFont = new FontFamily("Cascadia Mono, Consolas, Microsoft YaHei UI");
 
             return new ThemePalette(

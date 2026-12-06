@@ -70,15 +70,26 @@ namespace VoltDock.UI
         private readonly Grid _layoutGrid;
         private readonly Border _sidebarHost;
         private readonly Grid _mainHost;
+        private readonly ContentControl _headerHost;
+        private readonly ScrollViewer _bodyScroller;
 
         private UiTheme _theme;
         private NavTab _activeTab = NavTab.Devices;
+        private NavTab? _lastRenderedTab;
+        private double _pendingScrollOffset;
+        private bool _hasPendingScrollRestore;
+        private int _scrollRestoreGeneration;
         private bool _refreshing;
         private DateTime? _lastRefresh;
         private string _dockStatus = string.Empty;
         private bool _userDragged;
 
         private string? _editingRenameDeviceId;
+        private bool _customIntervalOpen;
+        private bool _customIntervalUseMinutes;
+        private string? _customIntervalDraft;
+        private bool _customIntervalHasFocus;
+        private bool _customIntervalFocusPending;
         private bool _hiddenSectionExpanded;
         private string? _selectedTrendDeviceId;
         private bool _trendRange7Days;
@@ -87,6 +98,7 @@ namespace VoltDock.UI
 
         public IntPtr Handle => new WindowInteropHelper(this).Handle;
         public bool WasManuallyMoved => _userDragged;
+        internal ScrollViewer BodyScrollerForTest => _bodyScroller;
 
         public ControlCenterWindow(bool demoMode, AppPreferences prefs, ControlCenterCallbacks callbacks)
         {
@@ -123,6 +135,21 @@ namespace VoltDock.UI
             {
                 Margin = new Thickness(20, 16, 16, 16)
             };
+            _mainHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            _mainHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+
+            _headerHost = new ContentControl
+            {
+                Focusable = false
+            };
+            Grid.SetRow(_headerHost, 0);
+            _mainHost.Children.Add(_headerHost);
+
+            _bodyScroller = VectorVisuals.CreateThinScrollViewer(null, ThemePalette.Get(_theme));
+            _bodyScroller.Margin = new Thickness(0, 12, 0, 0);
+            Grid.SetRow(_bodyScroller, 1);
+            _mainHost.Children.Add(_bodyScroller);
+
             Grid.SetColumn(_mainHost, 1);
             _layoutGrid.Children.Add(_mainHost);
 
@@ -145,12 +172,23 @@ namespace VoltDock.UI
                         _editingRenameDeviceId = null;
                         RebuildVisuals();
                     }
+                    else if (_customIntervalHasFocus)
+                    {
+                        _customIntervalHasFocus = false;
+                        if (_prefs.IsPresetInterval)
+                        {
+                            _customIntervalOpen = false;
+                            _customIntervalDraft = null;
+                        }
+                        Keyboard.ClearFocus();
+                        RebuildVisuals();
+                    }
                     else
                     {
                         Hide();
                     }
                 }
-                else if (e.Key == Key.F5 && _editingRenameDeviceId == null)
+                else if (e.Key == Key.F5 && _editingRenameDeviceId == null && !_customIntervalHasFocus)
                 {
                     _cb.OnRefresh();
                 }
@@ -162,6 +200,8 @@ namespace VoltDock.UI
                 {
                     _userDragged = false;
                     _editingRenameDeviceId = null;
+                    _customIntervalHasFocus = false;
+                    _customIntervalFocusPending = false;
                 }
             };
 
@@ -208,7 +248,14 @@ namespace VoltDock.UI
             _lastRefresh = lastRefresh;
             if (IsVisible)
             {
-                RebuildVisuals();
+                if (_activeTab == NavTab.Devices || _activeTab == NavTab.Trends)
+                {
+                    RebuildVisuals();
+                }
+                else
+                {
+                    RebuildSidebar(ThemePalette.Get(_theme));
+                }
             }
         }
 
@@ -225,9 +272,14 @@ namespace VoltDock.UI
             }
         }
 
-        public void SyncUiState()
+        public void SyncUiState(bool fromBackgroundPoll = false)
         {
             _theme = _prefs.Theme;
+            if (fromBackgroundPoll && IsVisible && _activeTab == NavTab.Settings && _customIntervalHasFocus)
+            {
+                RebuildSidebar(ThemePalette.Get(_theme));
+                return;
+            }
             RebuildVisuals();
         }
 
@@ -443,14 +495,14 @@ namespace VoltDock.UI
 
         private void RebuildMainContent(ThemePalette pal)
         {
-            _mainHost.Children.Clear();
-            _mainHost.RowDefinitions.Clear();
-            _mainHost.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            _mainHost.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+            bool sameTab = _lastRenderedTab.HasValue && _lastRenderedTab.Value == _activeTab;
+            double targetOffset = sameTab
+                ? (_hasPendingScrollRestore ? _pendingScrollOffset : _bodyScroller.VerticalOffset)
+                : 0.0;
+            _lastRenderedTab = _activeTab;
 
-            UIElement header = BuildTopBar(pal);
-            Grid.SetRow(header, 0);
-            _mainHost.Children.Add(header);
+            _headerHost.Content = BuildTopBar(pal);
+            VectorVisuals.UpdateThinScrollViewerTheme(_bodyScroller, pal);
 
             UIElement bodyContent = _activeTab switch
             {
@@ -461,10 +513,30 @@ namespace VoltDock.UI
                 _ => BuildDevicesTab(pal)
             };
 
-            ScrollViewer scroller = VectorVisuals.CreateThinScrollViewer(bodyContent, pal);
-            scroller.Margin = new Thickness(0, 12, 0, 0);
-            Grid.SetRow(scroller, 1);
-            _mainHost.Children.Add(scroller);
+            _pendingScrollOffset = targetOffset;
+            _hasPendingScrollRestore = true;
+            _bodyScroller.Content = bodyContent;
+            _bodyScroller.ScrollToVerticalOffset(targetOffset);
+
+            int generation = ++_scrollRestoreGeneration;
+            Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, () =>
+            {
+                if (generation != _scrollRestoreGeneration)
+                {
+                    return;
+                }
+
+                if (IsVisible && _hasPendingScrollRestore)
+                {
+                    double clamped = Math.Clamp(_pendingScrollOffset, 0.0, _bodyScroller.ScrollableHeight);
+                    if (Math.Abs(_bodyScroller.VerticalOffset - clamped) > 0.5)
+                    {
+                        _bodyScroller.ScrollToVerticalOffset(clamped);
+                    }
+                }
+
+                _hasPendingScrollRestore = false;
+            });
         }
 
         private UIElement BuildTopBar(ThemePalette pal)
@@ -1537,13 +1609,173 @@ namespace VoltDock.UI
             root.Children.Add(SectionLabel(Localizer.T("set.sec_alerts"), pal));
             var alertCardStack = new StackPanel { Orientation = Orientation.Vertical };
 
+            var intContainer = new StackPanel { Orientation = Orientation.Vertical };
             var intRow = new WrapPanel();
-            foreach (int m in AppPreferences.AllowedIntervals)
+            bool isCustomActive = !_prefs.IsPresetInterval;
+            bool showCustomEditor = _customIntervalOpen || isCustomActive;
+
+            foreach (int sec in AppPreferences.PresetIntervalSeconds)
             {
-                int captured = m;
-                intRow.Children.Add(MakeOptionPill(Localizer.Tf("set.minutes_fmt", m), _prefs.RefreshIntervalMinutes == m, pal, () => ApplyDisplay(intervalMinutes: captured)));
+                int capturedSec = sec;
+                bool selected = !_customIntervalOpen && _prefs.RefreshIntervalSeconds == sec;
+                intRow.Children.Add(MakeOptionPill(Localizer.FormatIntervalSeconds(sec), selected, pal, () =>
+                {
+                    _customIntervalOpen = false;
+                    _customIntervalDraft = null;
+                    _customIntervalHasFocus = false;
+                    _customIntervalFocusPending = false;
+                    ApplyDisplay(intervalSeconds: capturedSec);
+                }));
             }
-            alertCardStack.Children.Add(BuildInlineSettingRow(Localizer.T("set.refresh_interval"), null, intRow, pal, hasDivider: true));
+
+            string customLabel = isCustomActive
+                ? Localizer.Tf("set.interval_custom_fmt", Localizer.FormatIntervalSeconds(_prefs.RefreshIntervalSeconds))
+                : Localizer.T("set.interval_custom");
+            intRow.Children.Add(MakeOptionPill(customLabel, showCustomEditor, pal, () =>
+            {
+                if (_customIntervalOpen && !isCustomActive)
+                {
+                    _customIntervalOpen = false;
+                    _customIntervalDraft = null;
+                    _customIntervalHasFocus = false;
+                    _customIntervalFocusPending = false;
+                }
+                else
+                {
+                    _customIntervalOpen = true;
+                    SyncCustomIntervalDraftFromPrefs();
+                    _customIntervalFocusPending = true;
+                }
+                RebuildVisuals();
+            }));
+            intContainer.Children.Add(intRow);
+
+            if (showCustomEditor)
+            {
+                if (_customIntervalDraft == null)
+                {
+                    SyncCustomIntervalDraftFromPrefs();
+                }
+
+                var customBar = new WrapPanel { Margin = new Thickness(0, 4, 0, 2), VerticalAlignment = VerticalAlignment.Center };
+                var customBox = new TextBox
+                {
+                    Text = _customIntervalDraft ?? string.Empty,
+                    Width = 64,
+                    Height = 26,
+                    FontFamily = pal.MonoFont,
+                    FontSize = 11.5,
+                    Padding = new Thickness(6, 3, 6, 3),
+                    Margin = new Thickness(0, 0, 6, 4),
+                    Background = pal.IconBadgeBackground,
+                    Foreground = pal.TextPrimary,
+                    CaretBrush = pal.TextPrimary,
+                    BorderBrush = pal.AccentPrimary,
+                    BorderThickness = new Thickness(1),
+                    VerticalContentAlignment = VerticalAlignment.Center,
+                    HorizontalContentAlignment = HorizontalAlignment.Center,
+                    MaxLength = 4
+                };
+
+                void CommitCustomInterval()
+                {
+                    string raw = customBox.Text.Trim();
+                    if (!int.TryParse(raw, out int value) || value <= 0)
+                    {
+                        SyncCustomIntervalDraftFromPrefs();
+                        RebuildVisuals();
+                        return;
+                    }
+
+                    long rawSeconds = _customIntervalUseMinutes ? (long)value * 60L : value;
+                    int clamped = AppPreferences.ClampRefreshIntervalSeconds((int)Math.Min(rawSeconds, AppPreferences.MaxRefreshIntervalSeconds));
+                    _customIntervalHasFocus = false;
+                    _customIntervalFocusPending = false;
+
+                    if (Array.IndexOf(AppPreferences.PresetIntervalSeconds, clamped) >= 0)
+                    {
+                        _customIntervalOpen = false;
+                        _customIntervalDraft = null;
+                    }
+                    else
+                    {
+                        _customIntervalOpen = true;
+                        _customIntervalUseMinutes = clamped >= 60 && clamped % 60 == 0;
+                        _customIntervalDraft = (_customIntervalUseMinutes ? clamped / 60 : clamped).ToString();
+                    }
+
+                    ApplyDisplay(intervalSeconds: clamped);
+                }
+
+                customBox.PreviewTextInput += (_, e) =>
+                {
+                    e.Handled = !e.Text.All(char.IsDigit);
+                };
+                customBox.TextChanged += (_, _) => _customIntervalDraft = customBox.Text;
+                customBox.GotKeyboardFocus += (_, _) => _customIntervalHasFocus = true;
+                customBox.LostKeyboardFocus += (_, _) => _customIntervalHasFocus = false;
+                customBox.KeyDown += (_, e) =>
+                {
+                    if (e.Key == Key.Enter)
+                    {
+                        e.Handled = true;
+                        CommitCustomInterval();
+                    }
+                };
+                if (_customIntervalFocusPending)
+                {
+                    _customIntervalFocusPending = false;
+                    customBox.Loaded += (_, _) =>
+                    {
+                        customBox.Focus();
+                        customBox.SelectAll();
+                    };
+                }
+                customBar.Children.Add(customBox);
+
+                customBar.Children.Add(MakeOptionPill(Localizer.T("set.unit_sec"), !_customIntervalUseMinutes, pal, () =>
+                {
+                    if (_customIntervalUseMinutes)
+                    {
+                        _customIntervalUseMinutes = false;
+                        _customIntervalDraft = customBox.Text;
+                        RebuildVisuals();
+                    }
+                }));
+                customBar.Children.Add(MakeOptionPill(Localizer.T("set.unit_min"), _customIntervalUseMinutes, pal, () =>
+                {
+                    if (!_customIntervalUseMinutes)
+                    {
+                        _customIntervalUseMinutes = true;
+                        _customIntervalDraft = customBox.Text;
+                        RebuildVisuals();
+                    }
+                }));
+
+                Button applyBtn = VectorVisuals.CreatePillButton(
+                    Localizer.T("set.interval_apply"),
+                    pal,
+                    activeOrPrimary: true,
+                    onClick: CommitCustomInterval,
+                    fontSize: 11,
+                    padding: new Thickness(11, 5, 11, 5));
+                applyBtn.Margin = new Thickness(2, 0, 8, 4);
+                customBar.Children.Add(applyBtn);
+
+                customBar.Children.Add(new TextBlock
+                {
+                    Text = Localizer.T("set.interval_hint"),
+                    FontFamily = pal.UiFont,
+                    FontSize = 10.5,
+                    Foreground = pal.TextMuted,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 0, 4)
+                });
+
+                intContainer.Children.Add(customBar);
+            }
+
+            alertCardStack.Children.Add(BuildStackedSettingRow(Localizer.T("set.refresh_interval"), null, intContainer, pal, hasDivider: true));
 
             var lowRow = new StackPanel { Orientation = Orientation.Horizontal };
             foreach (int t in AppPreferences.AllowedLowThresholds)
@@ -1696,8 +1928,21 @@ namespace VoltDock.UI
                 FontFamily = pal.UiFont,
                 FontSize = 10.5,
                 Foreground = pal.TextMuted,
-                Margin = new Thickness(4, 2, 0, 4)
+                Margin = new Thickness(4, 2, 0, ThemePalette.HasEmbeddedMiSans ? 2 : 4)
             });
+
+            if (ThemePalette.HasEmbeddedMiSans)
+            {
+                root.Children.Add(new TextBlock
+                {
+                    Text = Localizer.T("set.font_notice_misans"),
+                    FontFamily = pal.UiFont,
+                    FontSize = 10,
+                    Foreground = pal.TextMuted,
+                    Opacity = 0.85,
+                    Margin = new Thickness(4, 0, 0, 4)
+                });
+            }
 
             return root;
         }
@@ -2294,8 +2539,23 @@ namespace VoltDock.UI
             return btn;
         }
 
+        private void SyncCustomIntervalDraftFromPrefs()
+        {
+            int sec = _prefs.RefreshIntervalSeconds;
+            if (sec >= 60 && sec % 60 == 0)
+            {
+                _customIntervalUseMinutes = true;
+                _customIntervalDraft = (sec / 60).ToString();
+            }
+            else
+            {
+                _customIntervalUseMinutes = false;
+                _customIntervalDraft = sec.ToString();
+            }
+        }
+
         private void ApplyDisplay(
-            int? intervalMinutes = null,
+            int? intervalSeconds = null,
             int? lowThreshold = null,
             DockMode? dockMode = null,
             int? maxItems = null,
@@ -2304,7 +2564,7 @@ namespace VoltDock.UI
         {
             bool sysToggled = showSystemBattery.HasValue && showSystemBattery.Value != _prefs.ShowSystemBattery;
             _prefs.SaveDisplay(
-                intervalMinutes ?? _prefs.RefreshIntervalMinutes,
+                intervalSeconds ?? _prefs.RefreshIntervalSeconds,
                 lowThreshold ?? _prefs.LowBatteryThreshold,
                 dockMode ?? _prefs.DockMode,
                 maxItems ?? _prefs.MaxStripItems,

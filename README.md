@@ -123,11 +123,11 @@ Switch instantaneously between three distinct desktop themes in **Control Center
 
 Download from the [Latest Release](https://github.com/rain8908/VoltDock/releases/latest) (release binaries always include the version tag `vX.Y.Z` plus `SHA256SUMS.txt`):
 
-- **`VoltDock-v2.3.1-win-x64-setup-singlefile.exe`** (~67.9 MB, **Recommended**): Clean 3-file Windows installer (Inno Setup 7 with dynamic dark/light UI & 4 languages, ~76.6 MB on disk) with bundled `.NET 10` runtime, Start Menu / Desktop shortcuts, optional Launch-at-Login, clean in-place upgrades, and Windows uninstall.
-- **`VoltDock-v2.3.1-win-x64-setup-appdir.exe`** (~51.7 MB): Smallest download & fastest cold launch Windows installer; tucks `.NET 10` runtime files cleanly inside `app\` with a root shortcut.
-- **`VoltDock-v2.3.1-win-x64.msi`** (~72 MB): Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, 1-file install dir, enterprise `msiexec /i ... /qn` silent deployment & clean major upgrades).
-- **`VoltDock-v2.3.1-win-x64-portable.exe`** (~832 KB): Lightweight portable single-file EXE (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
-- **`VoltDock-v2.3.1-win-x64-standalone.exe`** (~72.3 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime.
+- **`VoltDock-v2.3.2-win-x64-setup-singlefile.exe`** (~82.6 MB, **Recommended**): Modern WPF One-Click Installer (borderless rounded Obsidian/Studio card UI, auto dark/light & 4 languages, auto-detects & migrates previous install path, clean 1-file install dir, embedded MiSans, modern Uninstall dialog).
+- **`VoltDock-v2.3.2-win-x64-setup-appdir.exe`** (~90.4 MB): Modern WPF One-Click Installer with unpacked `app\` subfolder for fastest cold launch (extracts its own `.NET 10` bundle in ~0.6s with zero duplicate runtime; includes in-UI layout selector).
+- **`VoltDock-v2.3.2-win-x64.msi`** (~76 MB): Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, 1-file install dir, enterprise `msiexec /i ... /qn` silent deployment & clean major upgrades).
+- **`VoltDock-v2.3.2-win-x64-portable.exe`** (~15.9 MB): Lightweight portable single-file EXE with embedded MiSans (requires [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)).
+- **`VoltDock-v2.3.2-win-x64-standalone.exe`** (~82.6 MB): Zero-install self-contained single-file EXE with bundled `.NET 10` runtime and embedded MiSans.
 
 ### Command-Line Flags
 
@@ -147,20 +147,23 @@ VoltDock.exe --self-test            # Run built-in protocol, docking, i18n, hist
 Requires [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) on Windows:
 
 ```powershell
+# Optional: fetch official unmodified MiSans fonts for build-time embedding
+./scripts/fetch-misans.ps1
+
 # Release build
 dotnet build -c Release --nologo
 
 # Portable single-file EXE
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
 
-# Standalone self-contained single-file EXE
+# Standalone EXE & Modern WPF Single-File Installer (rename/copy to *-setup-singlefile.exe)
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Windows Installers (Inno Setup 7 + optional WiX 5 MSI)
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+# Modern WPF AppDir Installer & native WiX 5 MSI
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
-wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.1.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.1-win-x64.msi
+./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.2.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.2-win-x64.msi
 ```
 
 ---
@@ -170,6 +173,7 @@ wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d Pro
 - Core concept, taskbar-inline docking placement, and single-click flyout / double-click control center workflow inspired by **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)** (BatteryBar Device Edition).
 - **VoltDock** is an independent clean-room `.NET 10 LTS + WPF` implementation featuring three live desktop themes, a custom WPF context menu, and 31 modular wireless protocol engines.
 - Special thanks to [thehiddenonelty](https://github.com/thehiddenonelty) and the open-source hardware community — including [battery-hub](https://github.com/battery-hub/battery-hub), [libsdl-org/SDL](https://github.com/libsdl-org/SDL), [oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery), [pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering), and [AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) — for documenting read-only HID battery specifications under MIT / zlib licenses.
+- Release builds embed official unmodified **MiSans** fonts (© Xiaomi Inc., free for commercial use under the [MiSans Font License](https://hyperos.mi.com/font)) fetched at build time and not redistributed in this MIT source repository.
 
 ## License
 

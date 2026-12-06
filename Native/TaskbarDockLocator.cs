@@ -470,5 +470,46 @@ namespace VoltDock.Native
 
             return new System.Drawing.Point(candidateX, y);
         }
+
+        public static System.Drawing.Point? ComputeOptimisticInlinePosition(
+            TaskbarBandSnapshot currentBand,
+            TaskbarBandSnapshot previousSnapshot,
+            System.Drawing.Size previousStripSize,
+            System.Drawing.Size currentStripSize,
+            int marginPx,
+            int targetOffsetPx)
+        {
+            if (previousSnapshot.DockPosition == null
+                || currentBand.TaskbarHandle != previousSnapshot.TaskbarHandle
+                || currentBand.BandBounds != previousSnapshot.BandBounds
+                || currentStripSize.Height > currentBand.BandBounds.Height)
+            {
+                return null;
+            }
+
+            int prevW = previousStripSize.Width > 0 ? previousStripSize.Width : currentStripSize.Width;
+            int widthDelta = currentStripSize.Width - prevW;
+            int offsetDelta = targetOffsetPx - previousSnapshot.AppliedOffsetPx;
+            int trayDelta = (currentBand.TrayBounds.Width > 0 && previousSnapshot.TrayBounds.Width > 0)
+                ? currentBand.TrayBounds.Left - previousSnapshot.TrayBounds.Left
+                : 0;
+
+            int minX = currentBand.BandBounds.Left + 8;
+            int maxX = targetOffsetPx > 0
+                ? currentBand.BandBounds.Right - currentStripSize.Width - 4
+                : (currentBand.TrayBounds.Width > 0
+                    ? currentBand.TrayBounds.Left - marginPx - currentStripSize.Width
+                    : currentBand.BandBounds.Right - marginPx - currentStripSize.Width);
+
+            if (maxX < minX)
+            {
+                return null;
+            }
+
+            int desiredX = previousSnapshot.DockPosition.Value.X + trayDelta - widthDelta + offsetDelta;
+            int clampedX = Math.Clamp(desiredX, minX, maxX);
+            int y = currentBand.BandBounds.Top + (currentBand.BandBounds.Height - currentStripSize.Height) / 2;
+            return new System.Drawing.Point(clampedX, y);
+        }
     }
 }

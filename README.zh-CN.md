@@ -123,11 +123,11 @@
 
 前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载（文件名自动携带版本号 `vX.Y.Z` 并附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.3.1-win-x64-setup-singlefile.exe`**（约 67.9 MB，**推荐**）：极简 3 文件目录标准安装包（Inno Setup 7，支持简中/繁中/英/日 4 语向导与系统深浅色自适应界面、免 UAC 用户级安装、快捷方式、开机自启同步、升级自动清理旧文件与标准卸载）。
-- **`VoltDock-v2.3.1-win-x64-setup-appdir.exe`**（约 51.7 MB）：下载体积最小、冷启动最快的标准安装包，运行库收纳在 `app\` 子目录，根目录保持整洁并附带启动快捷方式。
-- **`VoltDock-v2.3.1-win-x64.msi`**（约 72 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
-- **`VoltDock-v2.3.1-win-x64-portable.exe`**（约 832 KB）：轻量便携单文件版，需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-v2.3.1-win-x64-standalone.exe`**（约 72.3 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时，双击即用。
+- **`VoltDock-v2.3.2-win-x64-setup-singlefile.exe`**（约 82.6 MB，**推荐**）：自研现代 WPF 一键安装器（无边框圆角 Obsidian/Studio 双主题自适应、4 语界面、自动读取并预填老版本路径、平滑迁移旧安装、极简 1 文件安装目录、内置 MiSans 字体及同款现代卸载弹窗）。
+- **`VoltDock-v2.3.2-win-x64-setup-appdir.exe`**（约 90.4 MB）：自研现代 WPF `AppDir` 一键安装器，将运行库解压至 `app\` 子目录获得最快冷启动，根目录仅保留启动快捷方式，并支持在自定义选项中自由切换布局。
+- **`VoltDock-v2.3.2-win-x64.msi`**（约 76 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
+- **`VoltDock-v2.3.2-win-x64-portable.exe`**（约 15.9 MB）：轻量便携单文件版（内置 MiSans 字体），需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-v2.3.2-win-x64-standalone.exe`**（约 82.6 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时与 MiSans 字体，双击即用。
 
 ### 常用命令行参数
 
@@ -147,20 +147,23 @@ VoltDock.exe --self-test               # 运行内置 31 套协议、停靠、�
 需在 Windows 安装 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)：
 
 ```powershell
+# 可选：构建前自动拉取官方未修改 MiSans 字体用于内嵌
+./scripts/fetch-misans.ps1
+
 # 编译 Release
 dotnet build -c Release --nologo
 
 # 打包轻量便携单文件版
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
 
-# 打包免装运行时独立单文件版
+# 打包免装运行时独立单文件版与现代 WPF 单文件安装器（复制为 *-setup-singlefile.exe）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# 打包 Windows 双布局标准安装包（Inno Setup 7）与原生 MSI（WiX 5）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+# 打包现代 WPF AppDir 安装器与原生 MSI（WiX 5）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
-wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.1.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.1-win-x64.msi
+./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.2.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.2-win-x64.msi
 ```
 
 ---
@@ -170,6 +173,7 @@ wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d Pro
 - 本项目的核心创意、任务栏托盘左侧同排嵌入形态以及单击弹窗 / 双击控制中心的轻量化交互思路，灵感来源于 **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）。
 - **VoltDock** 在此灵感基础上采用 `.NET 10 LTS + WPF` 独立重写了全部界面与底层架构：全新设计了三套可实时切换的桌面皮肤与 WPF 悬浮右键菜单，并将无线外设支持扩展至 31 套模块化协议引擎。
 - 感谢原作者 [thehiddenonelty](https://github.com/thehiddenonelty) 以及开源硬件社区（包括 [battery-hub](https://github.com/battery-hub/battery-hub)、[libsdl-org/SDL](https://github.com/libsdl-org/SDL)、[oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery)、[pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering)、[AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) 等 MIT / zlib 开源协议规范贡献者）对各品牌只读 HID 电量报告格式的公开整理与分享。
+- 正式发行包在构建期自动内嵌官方未修改的 **MiSans** 字体（© 小米公司，依据 [MiSans 字体知识产权许可协议](https://hyperos.mi.com/font) 免费商用，原始字体文件不包含于本 MIT 开源源码仓库中）。
 
 ## 开源协议
 

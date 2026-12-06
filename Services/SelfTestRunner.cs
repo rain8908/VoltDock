@@ -179,6 +179,16 @@ namespace VoltDock.Services
             Point? win10Pos = TaskbarDockLocator.ComputeDockPosition(win10Band, expandedTray, new[] { new Rectangle(0, 860, 720, 40), win10Weather, win10DeskBand, win10Tray }, new Size(90, 30), 7);
             Check("Win10 dock sits cleanly left of DeskBand", win10Pos == new Point(1073, 865));
 
+            // In-flight optimistic inline docking prevents transient floating bounce during settings/offset/width rescans
+            var prevSnap = new TaskbarBandSnapshot(new IntPtr(0x1001), band, tray, new Point(1559, 1045), isSecondaryTaskbar: false, appliedOffsetPx: 0);
+            var curBand = new TaskbarBandSnapshot(new IntPtr(0x1001), band, tray, null, isSecondaryTaskbar: false, appliedOffsetPx: 0);
+            Point? optCompact = TaskbarDockLocator.ComputeOptimisticInlinePosition(curBand, prevSnap, new Size(146, 30), new Size(106, 30), 7, 0);
+            Check("Optimistic inline keeps right edge glued when strip shrinks", optCompact == new Point(1599, 1045));
+            Point? optOffset = TaskbarDockLocator.ComputeOptimisticInlinePosition(curBand, prevSnap, new Size(146, 30), new Size(146, 30), 7, -20);
+            Check("Optimistic inline shifts smoothly on negative offset", optOffset == new Point(1539, 1045));
+            var otherBand = new TaskbarBandSnapshot(new IntPtr(0x2002), band, tray, null, isSecondaryTaskbar: true, appliedOffsetPx: 0);
+            Check("Optimistic inline rejects mismatched taskbar handle", !TaskbarDockLocator.ComputeOptimisticInlinePosition(otherBand, prevSnap, new Size(146, 30), new Size(146, 30), 7, 0).HasValue);
+
             var r1 = new BatteryReading("a", "A", "B", "P", DeviceKind.Mouse, 10, false, false, "", "");
             var r2 = new BatteryReading("b", "B", "B", "P", DeviceKind.Mouse, 20, false, false, "", "");
             var r3 = new BatteryReading("c", "C", "B", "P", DeviceKind.Mouse, null, false, false, "", "");
@@ -201,6 +211,15 @@ namespace VoltDock.Services
                 palObs.IsDark && palTel.IsDark && !palStu.IsDark
                 && palObs.DisplayName != palTel.DisplayName
                 && palTel.DisplayName != palStu.DisplayName);
+
+            if (ThemePalette.HasEmbeddedMiSans)
+            {
+                var tfRegular = new System.Windows.Media.Typeface(palObs.UiFont, System.Windows.FontStyles.Normal, System.Windows.FontWeights.Normal, System.Windows.FontStretches.Normal);
+                var tfSemi = new System.Windows.Media.Typeface(palObs.UiFont, System.Windows.FontStyles.Normal, System.Windows.FontWeights.SemiBold, System.Windows.FontStretches.Normal);
+                bool okReg = tfRegular.TryGetGlyphTypeface(out var gReg) && gReg != null && gReg.FamilyNames.Values.Any(v => v.Contains("MiSans", StringComparison.OrdinalIgnoreCase));
+                bool okSemi = tfSemi.TryGetGlyphTypeface(out var gSemi) && gSemi != null && gSemi.FamilyNames.Values.Any(v => v.Contains("MiSans", StringComparison.OrdinalIgnoreCase)) && gSemi.Weight.ToOpenTypeWeight() >= 600;
+                Check("Embedded MiSans Regular + SemiBold resolved by WPF", okReg && okSemi);
+            }
 
             foreach (UiTheme theme in new[] { UiTheme.Obsidian, UiTheme.Telemetry, UiTheme.Studio })
             {
@@ -424,6 +443,7 @@ namespace VoltDock.Services
                 DateTime t0 = new DateTime(2026, 12, 6, 0, 0, 0, DateTimeKind.Utc);
                 var prefs = new AppPreferences(demoMode: false, dataDirectory: tempDir, allowRegistryMigration: false);
                 prefs.SetLanguage(AppLanguage.En);
+                prefs.SetRefreshIntervalSeconds(45);
                 prefs.SetStripPreferences(compactStrip: true, hoverToOpenFlyout: true, preferredMonitorDevice: "DISPLAY2", horizontalOffsetPx: -24);
                 prefs.SetAlertPreferences(lowBattery: true, fullBattery: true, fullscreenDnd: true, soundEnabled: false);
                 prefs.SetAlertMode(AlertDeliveryMode.Both);
@@ -442,12 +462,33 @@ namespace VoltDock.Services
                 var reloaded = new AppPreferences(demoMode: false, dataDirectory: tempDir, allowRegistryMigration: false);
                 Check("JSON prefs reload",
                     reloaded.Language == AppLanguage.En
+                    && reloaded.RefreshIntervalSeconds == 45
+                    && !reloaded.IsPresetInterval
                     && reloaded.CompactStrip
                     && reloaded.HoverToOpenFlyout
                     && reloaded.HorizontalOffsetPx == -24
                     && !reloaded.AlertSoundEnabled
                     && reloaded.AlertMode == AlertDeliveryMode.Both
                     && reloaded.PreferredMonitorDevice == "DISPLAY2");
+
+                // Verify new preset interval options (10s, 30s, 1m, 3m, 5m; 10m/15m removed) & clamping & legacy migration
+                Check("Polling presets include 10s/30s and exclude 10m/15m",
+                    AppPreferences.PresetIntervalSeconds.SequenceEqual(new[] { 10, 30, 60, 180, 300 })
+                    && AppPreferences.ClampRefreshIntervalSeconds(1) == AppPreferences.MinRefreshIntervalSeconds
+                    && AppPreferences.ClampRefreshIntervalSeconds(99999) == AppPreferences.MaxRefreshIntervalSeconds);
+
+                Check("Interval formatting in English",
+                    Localizer.FormatIntervalSeconds(10) == "10s"
+                    && Localizer.FormatIntervalSeconds(30) == "30s"
+                    && Localizer.FormatIntervalSeconds(60) == "1 min"
+                    && Localizer.FormatIntervalSeconds(90) == "1m 30s");
+
+                string legacyDir = Path.Combine(tempDir, "legacy_interval");
+                Directory.CreateDirectory(legacyDir);
+                File.WriteAllText(Path.Combine(legacyDir, "settings.json"), "{ \"SchemaVersion\": 2, \"RefreshIntervalMinutes\": 10 }");
+                var migratedLegacy = new AppPreferences(demoMode: false, dataDirectory: legacyDir, allowRegistryMigration: false);
+                Check("Legacy RefreshIntervalMinutes migrates cleanly to seconds",
+                    migratedLegacy.RefreshIntervalSeconds == 600 && !migratedLegacy.IsPresetInterval);
 
                 // Merge with only mouse online 3h later: keyboard appears as offline cached with alias + icon, hidden pad stays hidden
                 BatteryReading[] merged3h = ProtocolRegistry.MergeWithPreferences(new[] { liveMs }, reloaded, out BatteryReading[] hiddenOut, nowUtc: t0.AddHours(3));
@@ -485,6 +526,12 @@ namespace VoltDock.Services
                 var chgMs54 = new BatteryReading("dev:ms", "Mouse A", "ATK", "CompX", DeviceKind.Mouse, 54, true, false, "OK", "2.4G");
                 Check("Charging device returns null estimate", !reloadedHist.EstimateDischarge("dev:ms", chgMs54, t0).RemainingHours.HasValue);
 
+                // 20. ControlCenterWindow scroll preservation across settings clicks, double rebuilds, theme/lang switches, and reset on tab switch
+                RunControlCenterScrollChecks(tempDir, Check);
+
+                // 21. Modern WPF InstallerEngine launch-mode detection & sandboxed install/shortcut/uninstall cycle
+                RunInstallerEngineChecks(tempDir, Check);
+
                 // Restore Localizer to Auto after tests
                 Localizer.SetLanguage(AppLanguage.Auto);
             }
@@ -495,6 +542,175 @@ namespace VoltDock.Services
 
             failures = results;
             return results.Count == 0 ? 0 : results.Count;
+        }
+
+        private static void RunControlCenterScrollChecks(string tempDir, Action<string, bool> check)
+        {
+            static void PumpDispatcher(System.Windows.Threading.Dispatcher dispatcher)
+            {
+                var frame = new System.Windows.Threading.DispatcherFrame();
+                dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.ContextIdle,
+                    new Action(() => frame.Continue = false));
+                System.Windows.Threading.Dispatcher.PushFrame(frame);
+            }
+
+            var uiPrefs = new AppPreferences(demoMode: true, dataDirectory: tempDir, allowRegistryMigration: false);
+            var uiHist = new BatteryHistoryStore(tempDir, demoMode: true);
+            ControlCenterWindow? win = null;
+            var callbacks = new ControlCenterCallbacks
+            {
+                VisibleReadingsProvider = () => Array.Empty<BatteryReading>(),
+                HiddenReadingsProvider = () => Array.Empty<BatteryReading>(),
+                HistoryStore = uiHist,
+                OnRefresh = () => { },
+                OnExportDiagnostics = () => { },
+                OnSwitchToFlyout = () => { },
+                OnSelectTheme = t => { uiPrefs.SetTheme(t); win!.ApplyTheme(t); },
+                OnSelectLanguage = l => { uiPrefs.SetLanguage(l); win!.SyncUiState(); },
+                OnPreferencesChanged = _ => win!.SyncUiState(),
+                OnResetFloatingPosition = () => { },
+                OnTogglePin = _ => { },
+                OnRenameDevice = (_, _) => { },
+                OnSetDeviceKind = (_, _) => { },
+                OnSetDeviceHidden = (_, _) => { },
+                OnMoveDeviceOrder = (_, _) => { },
+                OnForgetOfflineDevice = _ => { },
+                OnClearDeviceHistory = _ => { },
+                OnCheckUpdates = () => { },
+                OnOpenUrl = _ => { },
+                OnTestAlert = () => { }
+            };
+
+            win = new ControlCenterWindow(demoMode: true, uiPrefs, callbacks)
+            {
+                ShowActivated = false,
+                Opacity = 0.0,
+                Left = -20000,
+                Top = -20000
+            };
+
+            try
+            {
+                win.OpenSettingsTab();
+                win.Show();
+                PumpDispatcher(win.Dispatcher);
+
+                System.Windows.Controls.ScrollViewer scroller = win.BodyScrollerForTest;
+                double maxScroll = scroller.ScrollableHeight;
+                double target = Math.Min(360.0, maxScroll);
+                scroller.ScrollToVerticalOffset(target);
+                PumpDispatcher(win.Dispatcher);
+                check("ControlCenter Settings scrollable", maxScroll > 200.0 && Math.Abs(scroller.VerticalOffset - target) < 1.0);
+
+                // Single settings click rebuild
+                uiPrefs.SetAlertMode(AlertDeliveryMode.Both);
+                win.SyncUiState();
+                PumpDispatcher(win.Dispatcher);
+                check("ControlCenter preserves scroll on settings click", Math.Abs(scroller.VerticalOffset - target) < 1.0);
+
+                // Double rebuild in the same UI tick (e.g. showSystemBattery toggle -> SyncUiState + SetRefreshState)
+                win.SyncUiState();
+                win.SetRefreshState(true, DateTime.Now);
+                PumpDispatcher(win.Dispatcher);
+                check("ControlCenter preserves scroll on same-tick double rebuild", Math.Abs(scroller.VerticalOffset - target) < 1.0);
+
+                // Theme switch updates thumb brush while preserving scroll position
+                uiPrefs.SetTheme(UiTheme.Studio);
+                win.ApplyTheme(UiTheme.Studio);
+                PumpDispatcher(win.Dispatcher);
+                bool thumbUpdated = ReferenceEquals(scroller.Resources["VoltDockScrollThumbBrush"], ThemePalette.Get(UiTheme.Studio).ScrollThumbBrush);
+                check("ControlCenter preserves scroll & updates scrollbar on theme switch",
+                    Math.Abs(scroller.VerticalOffset - target) < 1.0 && thumbUpdated);
+
+                // Language switch keeps clamped scroll offset
+                uiPrefs.SetLanguage(AppLanguage.En);
+                win.SyncUiState();
+                PumpDispatcher(win.Dispatcher);
+                double expectedLangOffset = Math.Clamp(target, 0.0, scroller.ScrollableHeight);
+                check("ControlCenter preserves scroll on language switch", Math.Abs(scroller.VerticalOffset - expectedLangOffset) < 1.0);
+
+                // Switching to another tab resets scroll back to top
+                win.OpenTrendsTab();
+                PumpDispatcher(win.Dispatcher);
+                check("ControlCenter resets scroll to top on tab switch", scroller.VerticalOffset < 0.5);
+            }
+            finally
+            {
+                win.Close();
+            }
+        }
+
+        private static void RunInstallerEngineChecks(string tempDir, Action<string, bool> check)
+        {
+            check("Installer mode detection (setup/uninstall/normal)",
+                InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-setup.exe") == SetupLaunchMode.Install
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Users\me\AppData\Local\Programs\VoltDock\VoltDock.exe") == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-portable.exe") == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-standalone.exe") == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(new[] { "--setup" }, @"C:\Tools\VoltDock.exe") == SetupLaunchMode.Install
+                && InstallerEngine.DetectLaunchMode(new[] { "--uninstall" }, @"C:\Tools\VoltDock.exe") == SetupLaunchMode.Uninstall);
+
+            check("Legacy install path normalization (appdir & quoted exe)",
+                InstallerEngine.NormalizeLegacyInstallDir(@"d:\VoltDock\") == @"d:\VoltDock"
+                && InstallerEngine.NormalizeLegacyInstallDir(@"""d:\VoltDock\app\VoltDock.exe""") == @"d:\VoltDock"
+                && InstallerEngine.NormalizeLegacyInstallDir(@"d:\VoltDock\VoltDock.exe,0") == @"d:\VoltDock"
+                && InstallerEngine.ExtractExecutablePath(@"""d:\VoltDock\unins000.exe"" /VERYSILENT") == @"d:\VoltDock\unins000.exe");
+
+            string sandbox = Path.Combine(tempDir, "installer_sandbox");
+            string srcExe = Path.Combine(sandbox, "src", "VoltDock-Setup.exe");
+            string targetDir = Path.Combine(sandbox, "installed", "VoltDock");
+            string desktopDir = Path.Combine(sandbox, "desktop");
+            string startDir = Path.Combine(sandbox, "startmenu");
+            string dataDir = Path.Combine(sandbox, "appdata");
+            Directory.CreateDirectory(Path.GetDirectoryName(srcExe)!);
+            Directory.CreateDirectory(dataDir);
+            File.WriteAllBytes(srcExe, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+            File.WriteAllText(Path.Combine(dataDir, "settings.json"), "{}");
+
+            var opts = new InstallOptions
+            {
+                InstallDir = targetDir,
+                CreateDesktopShortcut = true,
+                CreateStartMenuShortcut = true,
+                LaunchAtLogin = false
+            };
+
+            InstallerResult instRes = InstallerEngine.InstallCore(
+                opts,
+                sourceExeOverride: srcExe,
+                desktopDirOverride: desktopDir,
+                startMenuDirOverride: startDir,
+                writeRegistry: false,
+                stopOtherProcesses: false,
+                onProgress: null);
+
+            string deployedExe = Path.Combine(targetDir, InstallerEngine.TargetExeName);
+            string desktopLnk = Path.Combine(desktopDir, "VoltDock.lnk");
+            string startLnk = Path.Combine(startDir, "VoltDock.lnk");
+            check("InstallerEngine sandboxed install + COM shortcuts",
+                instRes.Success
+                && File.Exists(deployedExe)
+                && File.Exists(desktopLnk) && new FileInfo(desktopLnk).Length > 0
+                && File.Exists(startLnk) && new FileInfo(startLnk).Length > 0);
+
+            InstallerResult uninstRes = InstallerEngine.UninstallCore(
+                targetDir,
+                purgeUserData: true,
+                desktopDirOverride: desktopDir,
+                startMenuDirOverride: startDir,
+                dataDirOverride: dataDir,
+                touchRegistry: false,
+                stopOtherProcesses: false,
+                onProgress: null);
+
+            check("InstallerEngine sandboxed uninstall leaves zero residue",
+                uninstRes.Success
+                && !File.Exists(deployedExe)
+                && !Directory.Exists(targetDir)
+                && !File.Exists(desktopLnk)
+                && !File.Exists(startLnk)
+                && !Directory.Exists(dataDir));
         }
     }
 }

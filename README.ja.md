@@ -123,11 +123,11 @@
 
 [最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
-- **`VoltDock-v2.3.1-win-x64-setup-singlefile.exe`**（約 67.9 MB・**推奨**）：Inno Setup 7 製の省容量インストーラー（4 言語＆OS ライト/ダーク連動、3 ファイル構成、`.NET 10` ランタイム同梱・自動起動・アップグレード時の旧ファイル自動清掃対応）。
-- **`VoltDock-v2.3.1-win-x64-setup-appdir.exe`**（約 51.7 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
-- **`VoltDock-v2.3.1-win-x64.msi`**（約 72 MB）：ネイティブ 64-bit Windows Installer `.msi`（WiX 5、UAC 不要ユーザーインストール、1 ファイル構成、`msiexec /i ... /qn` サイレント配布対応）。
-- **`VoltDock-v2.3.1-win-x64-portable.exe`**（約 832 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
-- **`VoltDock-v2.3.1-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
+- **`VoltDock-v2.3.2-win-x64-setup-singlefile.exe`**（約 82.6 MB・**推奨**）：独自モダン WPF ワンクリックインストーラー（角丸 Obsidian/Studio テーマ自動切替・4 言語・既存インストール先の自動検出＆移行・1 ファイル構成・MiSans フォント内蔵・モダンアンインストーラー対応）。
+- **`VoltDock-v2.3.2-win-x64-setup-appdir.exe`**（約 90.4 MB）：独自モダン WPF `AppDir` ワンクリックインストーラー（ランタイムを `app\` に約 0.6 秒で展開し最速コールド起動を実現、カスタム画面で配置方式の切替にも対応）。
+- **`VoltDock-v2.3.2-win-x64.msi`**（約 76 MB）：ネイティブ 64-bit Windows Installer `.msi`（WiX 5、UAC 不要ユーザーインストール、1 ファイル構成、`msiexec /i ... /qn` サイレント配布対応）。
+- **`VoltDock-v2.3.2-win-x64-portable.exe`**（約 15.9 MB）：MiSans 内蔵の軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
+- **`VoltDock-v2.3.2-win-x64-standalone.exe`**（約 82.6 MB）：インストール不要のランタイム＆MiSans 同梱単一 EXE 版。
 
 ### コマンドラインオプション
 
@@ -147,20 +147,23 @@ VoltDock.exe --self-test            # 内蔵 31 プロトコル・ドッキン�
 Windows 環境に [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) が必要です：
 
 ```powershell
+# 任意：ビルド時に公式 MiSans フォントを自動取得して埋め込む
+./scripts/fetch-misans.ps1
+
 # Release ビルド
 dotnet build -c Release --nologo
 
 # ポータブル単一 EXE 発行
 dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
 
-# スタンドアロン単一 EXE 発行（ランタイム同梱）
+# スタンドアロン EXE ＆ モダン WPF 単一ファイルインストーラー（*-setup-singlefile.exe として複製）
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
-# Windows インストーラー作成（Inno Setup 7 ＋ WiX 5 MSI）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+# モダン WPF AppDir インストーラー ＆ ネイティブ WiX 5 MSI
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
-wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.1.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.1-win-x64.msi
+./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
+dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.2.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.2-win-x64.msi
 ```
 
 ---
@@ -170,6 +173,7 @@ wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d Pro
 - 本プロジェクトの基本構想、タスクバー通知領域左横へのインライン常駐レイアウト、およびシングルクリック・フライアウト／ダブルクリック・コントロールセンターの操作設計は **[thehiddenonelty/Peripheral-Battery-Monitor](https://github.com/thehiddenonelty/Peripheral-Battery-Monitor)**（BatteryBar Device Edition）からインスピレーションを得ています。
 - **VoltDock** は `.NET 10 LTS + WPF` で UI と下層プロトコルエンジンを完全クリーンルーム実装し、3 種類のライブテーマ・カスタム WPF コンテキストメニュー・31 種類のモジュラープロトコルへと拡張しています。
 - 原作者の [thehiddenonelty](https://github.com/thehiddenonelty) 氏、ならびに MIT / zlib ライセンスのもとで読み取り専用 HID バッテリー仕様を公開・整理しているオープンソースコミュニティ（[battery-hub](https://github.com/battery-hub/battery-hub)、[libsdl-org/SDL](https://github.com/libsdl-org/SDL)、[oitsukiii/betop-battery](https://github.com/oitsukiii/betop-battery)、[pedrosegato/gamesir-reverse-engineering](https://github.com/pedrosegato/gamesir-reverse-engineering)、[AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection](https://github.com/AJAY0406/Gamesir-Nova-2-Lite-Battery-Detection) など）に深く感謝いたします。
+- リリースビルドにはビルド時に公式配布元から取得した未改変の **MiSans** フォント（© Xiaomi Inc.、[MiSans ライセンス](https://hyperos.mi.com/font) に基づき商用利用可）を埋め込んでおり、本 MIT ソースリポジトリにはフォントファイルを同梱していません。
 
 ## ライセンス
 

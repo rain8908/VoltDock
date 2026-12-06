@@ -56,6 +56,7 @@ namespace VoltDock
         private bool _checkingUpdates;
         private bool _closing;
         private bool _inspectingTaskbar;
+        private bool _forceDockRescan;
 
         private bool _pointerInStrip;
         private bool _pointerInFlyout;
@@ -258,7 +259,7 @@ namespace VoltDock
                 }
             };
 
-            _pollTimer.Interval = TimeSpan.FromMinutes(_prefs.RefreshIntervalMinutes);
+            _pollTimer.Interval = TimeSpan.FromSeconds(_prefs.RefreshIntervalSeconds);
             _pollTimer.Tick += (_, _) => TriggerRefresh();
 
             _layoutTimer.Interval = TimeSpan.FromMilliseconds(650);
@@ -382,7 +383,7 @@ namespace VoltDock
             _alertToast.ApplyTheme(theme);
             UpdateTrayIcon();
 
-            InvalidateDockCache();
+            RequestDockRescan();
             UpdateLayoutAndDock();
         }
 
@@ -398,7 +399,7 @@ namespace VoltDock
         {
             if (_closing) return;
             ThemePalette.LowBatteryThreshold = _prefs.LowBatteryThreshold;
-            _pollTimer.Interval = TimeSpan.FromMinutes(_prefs.RefreshIntervalMinutes);
+            _pollTimer.Interval = TimeSpan.FromSeconds(_prefs.RefreshIntervalSeconds);
             _strip.SetCompact(_prefs.CompactStrip);
             if (!_prefs.HoverToOpenFlyout)
             {
@@ -406,7 +407,7 @@ namespace VoltDock
                 _hoverCloseTimer.Stop();
                 _flyoutOpenedByHover = false;
             }
-            InvalidateDockCache();
+            RequestDockRescan();
             RebuildFromLiveReadings();
 
             if (systemBatteryToggled)
@@ -418,7 +419,7 @@ namespace VoltDock
         private void ResetFloatingPosition()
         {
             _prefs.ResetFloatingPosition();
-            InvalidateDockCache();
+            RequestDockRescan();
             UpdateLayoutAndDock();
             _controlCenter.SyncUiState();
         }
@@ -525,7 +526,7 @@ namespace VoltDock
             {
                 _wpfApp.Dispatcher.BeginInvoke(new Action(() =>
                 {
-                    InvalidateDockCache();
+                    ClearDockCache();
                     UpdateLayoutAndDock();
                     if (_controlCenter.IsVisible)
                     {
@@ -535,10 +536,19 @@ namespace VoltDock
             }
         }
 
-        private void InvalidateDockCache()
+        private void RequestDockRescan()
+        {
+            // Keep _lastDockSnapshot intact while rescanning in the background so the taskbar strip
+            // stays docked inline instead of transiently bouncing to floating mode on every settings change.
+            _forceDockRescan = true;
+            _lastDockScanUtc = DateTime.MinValue;
+        }
+
+        private void ClearDockCache()
         {
             _lastDockSnapshot = null;
             _lastDockScanUtc = DateTime.MinValue;
+            _forceDockRescan = true;
         }
 
         private void ExportDiagnostics()
@@ -620,6 +630,7 @@ namespace VoltDock
         private async void InspectTaskbarSlotAsync(TaskbarBandSnapshot band, DrawingSize stripPx, int marginPx, int offsetPx)
         {
             _inspectingTaskbar = true;
+            _forceDockRescan = false;
             _lastDockScanUtc = DateTime.UtcNow;
             TaskbarBandSnapshot? inspected = null;
             try
@@ -680,7 +691,7 @@ namespace VoltDock
             bool menuOpen = _trayMenu.IsVisible;
             if (!menuOpen && _strip.SyncWidth(_summary.Length))
             {
-                InvalidateDockCache();
+                RequestDockRescan();
             }
 
             DrawingSize stripPx = GetStripPhysicalSize(dpiScale);
@@ -697,30 +708,40 @@ namespace VoltDock
                 if (band != null)
                 {
                     double sinceScanSec = (DateTime.UtcNow - _lastDockScanUtc).TotalSeconds;
+                    bool sizeChanged = _lastScannedStripSize != stripPx;
                     bool offsetChanged = _lastDockSnapshot != null && _lastDockSnapshot.AppliedOffsetPx != offsetPx;
-                    if (!_inspectingTaskbar && (!band.MatchesGeometry(_lastDockSnapshot) || offsetChanged || sinceScanSec >= 2.0) && sinceScanSec > 0.30)
+                    bool needScan = _forceDockRescan
+                        || !band.MatchesGeometry(_lastDockSnapshot)
+                        || sizeChanged
+                        || offsetChanged
+                        || sinceScanSec >= 2.0;
+
+                    if (!_inspectingTaskbar && needScan && (_forceDockRescan || sizeChanged || offsetChanged || sinceScanSec > 0.30))
                     {
                         InspectTaskbarSlotAsync(band, stripPx, marginPx, offsetPx);
                     }
 
-                    if (_lastScannedStripSize == stripPx
-                        && _lastDockSnapshot?.DockPosition != null
-                        && _lastDockSnapshot.AppliedOffsetPx == offsetPx
-                        && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 6.0)
+                    if (_lastDockSnapshot?.DockPosition != null
+                        && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 12.0)
                     {
-                        if (band.MatchesGeometry(_lastDockSnapshot))
+                        if (!sizeChanged && !offsetChanged && band.MatchesGeometry(_lastDockSnapshot))
                         {
                             posPx = _lastDockSnapshot.DockPosition.Value;
                             dockedInline = true;
                         }
                         else if (band.TaskbarHandle == _lastDockSnapshot.TaskbarHandle
-                            && band.BandBounds == _lastDockSnapshot.BandBounds
-                            && (DateTime.UtcNow - _lastDockSnapshot.CapturedUtc).TotalSeconds < 2.0)
+                            && band.BandBounds == _lastDockSnapshot.BandBounds)
                         {
-                            int safeX = Math.Min(_lastDockSnapshot.DockPosition.Value.X, band.TrayBounds.Left - marginPx - stripPx.Width);
-                            if (safeX >= band.BandBounds.Left + band.BandBounds.Width / 2)
+                            DrawingPoint? optimistic = TaskbarDockLocator.ComputeOptimisticInlinePosition(
+                                band,
+                                _lastDockSnapshot,
+                                _lastScannedStripSize,
+                                stripPx,
+                                marginPx,
+                                offsetPx);
+                            if (optimistic.HasValue)
                             {
-                                posPx = new DrawingPoint(safeX, _lastDockSnapshot.DockPosition.Value.Y);
+                                posPx = optimistic.Value;
                                 dockedInline = true;
                             }
                         }
@@ -895,7 +916,7 @@ namespace VoltDock
             oldIcon.Dispose();
         }
 
-        private void RebuildFromLiveReadings()
+        private void RebuildFromLiveReadings(bool fromBackgroundPoll = false)
         {
             _visibleReadings = ProtocolRegistry.MergeWithPreferences(_liveReadings, _prefs, out _hiddenReadings);
             _summary = ProtocolRegistry.SelectSummary(_visibleReadings, _prefs.PinnedDeviceIds, _prefs.MaxStripItems);
@@ -906,14 +927,14 @@ namespace VoltDock
 
             UpdateTrayIcon();
             _strip.RebuildVisuals();
-            _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalMinutes);
-            _controlCenter.SyncUiState();
+            _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalSeconds);
+            _controlCenter.SyncUiState(fromBackgroundPoll);
             UpdateLayoutAndDock();
         }
 
         private void UpdateRefreshLabels()
         {
-            _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalMinutes);
+            _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalSeconds);
             _controlCenter.SetRefreshState(_refreshing, _lastRefresh);
         }
 
@@ -1114,7 +1135,7 @@ namespace VoltDock
                     _history.RecordLiveReadings(_liveReadings);
                 }
 
-                RebuildFromLiveReadings();
+                RebuildFromLiveReadings(fromBackgroundPoll: true);
                 UpdateRefreshLabels();
                 CheckBatteryAlerts();
             });

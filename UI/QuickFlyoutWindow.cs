@@ -29,7 +29,7 @@ namespace VoltDock.UI
         private UiTheme _theme = UiTheme.Obsidian;
         private bool _refreshing;
         private DateTime? _lastRefresh;
-        private int _intervalMinutes = 5;
+        private int _intervalSeconds = AppPreferences.DefaultRefreshIntervalSeconds;
 
         public event EventHandler? BoundsNeedReanchor;
         public event EventHandler? PointerEntered;
@@ -112,11 +112,11 @@ namespace VoltDock.UI
             RebuildVisuals();
         }
 
-        public void UpdateState(bool refreshing, DateTime? lastRefresh, int intervalMinutes)
+        public void UpdateState(bool refreshing, DateTime? lastRefresh, int intervalSeconds)
         {
             _refreshing = refreshing;
             _lastRefresh = lastRefresh;
-            _intervalMinutes = intervalMinutes;
+            _intervalSeconds = AppPreferences.ClampRefreshIntervalSeconds(intervalSeconds);
             RebuildVisuals();
         }
 
@@ -770,7 +770,7 @@ namespace VoltDock.UI
                 return Localizer.T("app.refreshing");
             }
             string time = _lastRefresh.HasValue ? _lastRefresh.Value.ToString("HH:mm") : Localizer.T("time.just_now");
-            return Localizer.Tf("flyout.summary_hint_fmt", _intervalMinutes, time);
+            return Localizer.Tf("flyout.summary_hint_fmt", Localizer.FormatIntervalSeconds(_intervalSeconds), time);
         }
     }
 }

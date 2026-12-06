@@ -45,10 +45,17 @@ namespace VoltDock
                 }
             }
 
-            bool demoMode = args.Contains("--demo", StringComparer.OrdinalIgnoreCase);
-            UiTheme? overrideTheme = ParseThemeArg(args);
             AppLanguage? overrideLang = ParseLangArg(args);
             Localizer.SetLanguage(overrideLang ?? AppLanguage.Auto);
+
+            SetupLaunchMode setupMode = InstallerEngine.DetectLaunchMode(args, Environment.ProcessPath);
+            if (setupMode != SetupLaunchMode.NormalApp)
+            {
+                return RunSetupOrUninstall(setupMode, args);
+            }
+
+            bool demoMode = args.Contains("--demo", StringComparer.OrdinalIgnoreCase);
+            UiTheme? overrideTheme = ParseThemeArg(args);
 
             using var singleInstance = new Mutex(initiallyOwned: true, @"Local\VoltDock_SingleInstance", out bool isFirst);
             if (!isFirst && !demoMode)
@@ -85,6 +92,104 @@ namespace VoltDock
             wpfApp.Startup += (_, _) => controller.Start();
             wpfApp.Run();
             return 0;
+        }
+
+        private static int RunSetupOrUninstall(SetupLaunchMode mode, string[] args)
+        {
+            bool quiet = args.Contains("--quiet", StringComparer.OrdinalIgnoreCase)
+                || args.Contains("/S", StringComparer.OrdinalIgnoreCase);
+            string? dirArg = ParseStringArg(args, "--dir");
+            bool purgeData = args.Contains("--purge-data", StringComparer.OrdinalIgnoreCase);
+
+            if (quiet)
+            {
+                if (mode == SetupLaunchMode.Uninstall)
+                {
+                    string uninstallDir = !string.IsNullOrWhiteSpace(dirArg)
+                        ? dirArg
+                        : InstallerEngine.ResolveInstalledDirForUninstall(Environment.ProcessPath);
+                    InstallerResult res = InstallerEngine.UninstallAsync(uninstallDir, purgeData).GetAwaiter().GetResult();
+                    if (res.Success && res.NeedsSelfDeleteOnExit && !string.IsNullOrWhiteSpace(res.SelfDeleteExePath) && !string.IsNullOrWhiteSpace(res.SelfDeleteDirPath))
+                    {
+                        InstallerEngine.ScheduleSelfDelete(res.SelfDeleteExePath, res.SelfDeleteDirPath, res.SelfDeleteAppSubDir);
+                    }
+                    return res.Success ? 0 : 1;
+                }
+                else
+                {
+                    string? layoutArg = ParseStringArg(args, "--layout");
+                    InstallLayout layout = string.Equals(layoutArg, "singlefile", StringComparison.OrdinalIgnoreCase)
+                        ? InstallLayout.SingleFile
+                        : (string.Equals(layoutArg, "appdir", StringComparison.OrdinalIgnoreCase)
+                            ? InstallLayout.AppDir
+                            : InstallerEngine.DetectDefaultInstallLayout(Environment.ProcessPath));
+                    var opts = new InstallOptions
+                    {
+                        InstallDir = !string.IsNullOrWhiteSpace(dirArg) ? dirArg : InstallerEngine.GetDefaultInstallDir(),
+                        Layout = layout,
+                        CreateDesktopShortcut = ParseBoolArg(args, "--desktop", defaultValue: true),
+                        CreateStartMenuShortcut = ParseBoolArg(args, "--startmenu", defaultValue: true),
+                        LaunchAtLogin = ParseBoolArg(args, "--autostart", defaultValue: true)
+                    };
+                    InstallerResult res = InstallerEngine.InstallAsync(opts).GetAwaiter().GetResult();
+                    return res.Success ? 0 : 1;
+                }
+            }
+
+            using var setupMutex = new Mutex(initiallyOwned: true, @"Local\VoltDock_SetupInstance", out bool isFirstSetup);
+            if (!isFirstSetup)
+            {
+                return 0;
+            }
+
+            WinForms.Application.SetHighDpiMode(WinForms.HighDpiMode.PerMonitorV2);
+            WinForms.Application.EnableVisualStyles();
+            WinForms.Application.SetCompatibleTextRenderingDefault(false);
+
+            var wpfApp = new Application
+            {
+                ShutdownMode = ShutdownMode.OnLastWindowClose
+            };
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(wpfApp.Dispatcher));
+
+            var win = new UI.SetupWindow(uninstallMode: mode == SetupLaunchMode.Uninstall, initialDirOverride: dirArg);
+            wpfApp.Run(win);
+
+            InstallerResult? finalResult = win.Result;
+            if (mode == SetupLaunchMode.Install && win.LaunchAppRequested && finalResult is { Success: true } && !string.IsNullOrWhiteSpace(finalResult.InstalledExePath))
+            {
+                InstallerEngine.LaunchInstalledApp(finalResult.InstalledExePath);
+            }
+            else if (mode == SetupLaunchMode.Uninstall && finalResult is { Success: true, NeedsSelfDeleteOnExit: true }
+                && !string.IsNullOrWhiteSpace(finalResult.SelfDeleteExePath)
+                && !string.IsNullOrWhiteSpace(finalResult.SelfDeleteDirPath))
+            {
+                InstallerEngine.ScheduleSelfDelete(finalResult.SelfDeleteExePath, finalResult.SelfDeleteDirPath, finalResult.SelfDeleteAppSubDir);
+            }
+
+            return finalResult == null || finalResult.Success ? 0 : 1;
+        }
+
+        private static string? ParseStringArg(string[] args, string prefix)
+        {
+            foreach (string raw in args)
+            {
+                if (raw.StartsWith(prefix + "=", StringComparison.OrdinalIgnoreCase))
+                {
+                    return raw.Substring(prefix.Length + 1).Trim('"');
+                }
+            }
+            return null;
+        }
+
+        private static bool ParseBoolArg(string[] args, string prefix, bool defaultValue)
+        {
+            string? val = ParseStringArg(args, prefix);
+            if (string.IsNullOrWhiteSpace(val))
+            {
+                return defaultValue;
+            }
+            return val is "1" or "true" or "yes" or "on" or "TRUE" or "True";
         }
 
         private static UiTheme? ParseThemeArg(string[] args)

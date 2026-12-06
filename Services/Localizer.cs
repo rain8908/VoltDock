@@ -72,7 +72,7 @@ namespace VoltDock.Services
             ["dock.mode_tray_short"] = ("仅托盘", "僅系統匣", "Tray Only", "トレイのみ"),
             ["flyout.empty_title"] = ("暂未检测到支持的外设电量", "暫未偵測到支援的週邊電量", "No supported peripherals detected", "対応デバイスが見つかりません"),
             ["flyout.empty_hint"] = ("请唤醒鼠标/键盘/手柄，或在“控制中心”导出设备诊断报告。", "請喚醒滑鼠/鍵盤/手把，或在「控制中心」匯出裝置診斷報告。", "Wake your wireless device or export diagnostics from Control Center.", "デバイスをスリープ解除するか、コントロールセンターから診断レポートを出力してください。"),
-            ["flyout.summary_hint_fmt"] = ("每 {0} 分钟自动同步 · 上次更新 {1}", "每 {0} 分鐘自動同步 · 上次更新 {1}", "Auto-sync every {0}m · Updated {1}", "{0} 分ごとに自動同期 · 最終更新 {1}"),
+            ["flyout.summary_hint_fmt"] = ("每 {0}自动同步 · 上次更新 {1}", "每 {0}自動同步 · 上次更新 {1}", "Auto-sync every {0} · Updated {1}", "{0}ごとに自動同期 · 最終更新 {1}"),
             ["flyout.footer_hint"] = ("单击浮层 · 双击控制中心 · 右键菜单", "單擊彈窗 · 雙擊控制中心 · 右鍵選單", "Click: Flyout · Dbl-Click: Hub · Right-Click: Menu", "クリック: 表示 · Wクリック: 設定 · 右クリック: メニュー"),
             ["flyout.telemetry_title"] = ("外设电池遥测", "週邊電池遙測", "PERIPHERAL TELEMETRY", "バッテリーテレメトリ"),
             ["flyout.studio_title"] = ("无线外设电量", "無線週邊電量", "Wireless Batteries", "ワイヤレス機器バッテリー"),
@@ -157,7 +157,15 @@ namespace VoltDock.Services
             ["set.reset_float_pos"] = ("重置悬浮位置", "重設懸浮位置", "Reset Float Pos", "位置リセット"),
             ["set.float_drag_hint"] = ("提示：处于“上方悬浮”模式时，可按住任务栏条自由拖动到任意位置", "提示：處於「上方懸浮」模式時，可按住工作列條自由拖曳到任意位置", "Tip: In Floating mode, drag the strip anywhere on screen to reposition it", "ヒント：フローティング表示中はドラッグで自由に位置を移動できます"),
             ["set.refresh_interval"] = ("自动轮询频率", "自動輪詢頻率", "Polling Interval", "自動更新間隔"),
+            ["set.seconds_fmt"] = ("{0} 秒", "{0} 秒", "{0}s", "{0} 秒"),
             ["set.minutes_fmt"] = ("{0} 分钟", "{0} 分鐘", "{0} min", "{0} 分"),
+            ["set.min_sec_fmt"] = ("{0} 分 {1} 秒", "{0} 分 {1} 秒", "{0}m {1}s", "{0} 分 {1} 秒"),
+            ["set.interval_custom"] = ("自定义", "自訂", "Custom", "カスタム"),
+            ["set.interval_custom_fmt"] = ("自定义 ({0})", "自訂 ({0})", "Custom ({0})", "カスタム ({0})"),
+            ["set.unit_sec"] = ("秒", "秒", "sec", "秒"),
+            ["set.unit_min"] = ("分钟", "分鐘", "min", "分"),
+            ["set.interval_apply"] = ("应用", "套用", "Apply", "適用"),
+            ["set.interval_hint"] = ("支持 5 秒 – 60 分钟（回车确认）", "支援 5 秒 – 60 分鐘（Enter 確認）", "Range: 5s – 60 min (Enter to apply)", "範囲: 5秒〜60分（Enterで適用）"),
             ["set.low_threshold"] = ("低电量警戒阈值", "低電量警戒閾值", "Low Battery Threshold", "低バッテリーしきい値"),
             ["set.offline_cache"] = ("休眠离线保留时长", "休眠離線保留時長", "Offline Cache Duration", "休止中の保持時間"),
             ["set.cache_off"] = ("关闭", "關閉", "Off", "オフ"),
@@ -183,6 +191,7 @@ namespace VoltDock.Services
             ["set.update_available_fmt"] = ("发现新版本 {0}", "發現新版本 {0}", "Update {0} available", "新バージョン {0} が利用可能"),
             ["set.update_failed"] = ("检查失败，请稍后重试", "檢查失敗，請稍後重試", "Check failed — try again later", "確認に失敗しました"),
             ["set.version_footer_fmt"] = ("VoltDock v{0} · 本地配置与 14 天历史保存在 %LocalAppData%\\VoltDock", "VoltDock v{0} · 本機設定與 14 天歷史儲存於 %LocalAppData%\\VoltDock", "VoltDock v{0} · Local settings & 14-day history stored in %LocalAppData%\\VoltDock", "VoltDock v{0} · 設定と14日履歴は %LocalAppData%\\VoltDock に保存"),
+            ["set.font_notice_misans"] = ("界面字体：MiSans（© 小米公司 · 依据 MiSans 字体知识产权许可协议免费商用）", "介面字型：MiSans（© 小米公司 · 依據 MiSans 字型智慧財產權授權協議免費商用）", "Typography: MiSans (© Xiaomi Inc. · Free for commercial use under MiSans License)", "フォント：MiSans（© Xiaomi Inc. · MiSans ライセンスに基づき使用）"),
 
             // Time relative
             ["time.just_now"] = ("刚刚", "剛剛", "just now", "たった今"),
@@ -241,6 +250,62 @@ namespace VoltDock.Services
             ["help.faq_3_a"] = ("蓝牙或 2.4G 无线适配器均可读取电量（蓝牙同时触发 XInput 时会自动去重，优先保留蓝牙精确百分比）；纯 USB 有线模式下受 Windows 与硬件限制不上报百分比，会自动跳过避免假电量。", "藍牙或 2.4G 無線轉接器均可讀取電量（藍牙同時觸發 XInput 時會自動去重，優先保留藍牙精確百分比）；純 USB 有線模式下受 Windows 與硬體限制不上報百分比，會自動跳過避免假電量。", "Bluetooth & Xbox Wireless Adapter report battery (duplicate XInput estimates are auto-merged in favor of exact Bluetooth %). Wired USB does not expose a battery percentage on Windows and is skipped.", "Bluetooth や専用ワイヤレスアダプタでは残量取得可能（Bluetooth+XInput の重複は自動統合）。USB 有線接続は Windows 仕様上残量が取れないため非表示になります。"),
             ["help.go_settings"] = ("前往外观与设置", "前往外觀與設定", "Open Settings", "設定を開く"),
             ["help.go_protocols"] = ("查看支持的协议", "檢視支援的協定", "View Protocols", "対応プロトコルを見る"),
+
+            // Modern WPF Setup & Uninstaller
+            ["setup.window_title"] = ("VoltDock 安装程序", "VoltDock 安裝程式", "VoltDock Setup", "VoltDock インストーラー"),
+            ["setup.uninstall_window_title"] = ("卸载 VoltDock", "解除安裝 VoltDock", "Uninstall VoltDock", "VoltDock のアンインストール"),
+            ["setup.tagline"] = ("轻量级 Windows 任务栏无线外设电量监视器", "輕量級 Windows 工作列無線週邊電量監視器", "Lightweight Windows taskbar wireless peripheral battery monitor", "Windows タスクバー向けワイヤレス周辺機器バッテリーモニター"),
+            ["setup.pill_inline"] = ("⚡ 任务栏同排嵌入", "⚡ 工作列同排嵌入", "⚡ Taskbar Inline", "⚡ タスクバー埋め込み"),
+            ["setup.pill_protocols"] = ("🔌 {0} 套无线协议", "🔌 {0} 套無線協定", "🔌 {0} Protocols", "🔌 {0} 種類のプロトコル"),
+            ["setup.pill_clean"] = ("🛡️ 零依赖 · 单文件部署", "🛡️ 零相依 · 單檔部署", "🛡️ Zero Dependencies", "🛡️ 依存ゼロ・単一実行"),
+            ["setup.pill_appdir"] = ("🚀 AppDir 极速冷启动", "🚀 AppDir 極速冷啟動", "🚀 Fast Cold Start (app\\)", "🚀 高速コールド起動 (app\\)"),
+            ["setup.layout_label"] = ("部署结构", "部署結構", "Install Layout", "配置方式"),
+            ["setup.layout_appdir"] = ("AppDir 极速目录 (app\\)", "AppDir 極速目錄 (app\\)", "AppDir (app\\ · Fastest)", "AppDir（高速起動）"),
+            ["setup.layout_singlefile"] = ("单文件纯净 (1 文件)", "單檔純淨 (1 檔案)", "Single-File (1 file)", "単一ファイル（1ファイル）"),
+            ["setup.step_extract_appdir"] = ("正在解压运行库与主程序至 app\\ 目录...", "正在解壓縮執行階段與主程式至 app\\ 目錄...", "Extracting runtime & app to app\\ folder...", "ランタイムと本体を app\\ に展開中..."),
+            ["setup.step_extract_appdir_pct"] = ("正在解压运行库与主程序 ({0}%)...", "正在解壓縮執行階段與主程式 ({0}%)...", "Extracting runtime & app ({0}%)...", "ランタイムと本体を展開中 ({0}%)..."),
+            ["setup.install_now"] = ("立即安装", "立即安裝", "Install Now", "今すぐインストール"),
+            ["setup.upgrade_now_fmt"] = ("立即更新到 v{0}", "立即更新至 v{0}", "Update to v{0}", "v{0} にアップデート"),
+            ["setup.existing_hint_fmt"] = ("检测到已安装版本 v{0}，将无缝保留所有配置与历史", "偵測到已安裝版本 v{0}，將無縫保留所有設定與歷史", "Existing v{0} detected — settings and history will be preserved", "既存の v{0} を検出しました（設定と履歴は保持されます）"),
+            ["setup.existing_hint_generic"] = ("检测到已安装的旧版 VoltDock，将无缝保留所有配置与历史", "偵測到已安裝的舊版 VoltDock，將無縫保留所有設定與歷史", "Existing VoltDock detected — settings and history will be preserved", "既存の VoltDock を検出しました（設定と履歴は保持されます）"),
+            ["setup.existing_path_fmt"] = ("已自动填入原安装路径：{0}", "已自動填入原安裝路徑：{0}", "Auto-filled existing path: {0}", "既存のインストール先を自動入力：{0}"),
+            ["setup.step_migrate_old"] = ("正在平滑迁移并清理旧版安装残留（保留配置与历史）...", "正在平滑遷移並清理舊版安裝殘留（保留設定與歷史）...", "Cleaning up previous installation (keeping settings)...", "旧バージョンをクリーンアップ中（設定は保持）..."),
+            ["setup.custom_open"] = ("自定义安装选项 ▸", "自訂安裝選項 ▸", "Customize Options ▸", "カスタマイズ ▸"),
+            ["setup.custom_close"] = ("收起自定义选项 ▾", "收合自訂選項 ▾", "Hide Options ▾", "オプションを閉じる ▾"),
+            ["setup.license_link"] = ("MIT 开源许可", "MIT 開源授權", "MIT License", "MIT ライセンス"),
+            ["setup.install_dir"] = ("安装目录", "安裝目錄", "Install Folder", "インストール先"),
+            ["setup.browse"] = ("浏览...", "瀏覽...", "Browse...", "参照..."),
+            ["setup.opt_desktop"] = ("创建桌面快捷方式", "建立桌面捷徑", "Create Desktop shortcut", "デスクトップショートカットを作成"),
+            ["setup.opt_startmenu"] = ("创建开始菜单快捷方式", "建立開始功能表捷徑", "Create Start Menu shortcut", "スタートメニューに追加"),
+            ["setup.opt_autostart"] = ("开机自动启动 VoltDock", "開機自動啟動 VoltDock", "Launch VoltDock at sign-in", "Windows 起動時に自動起動"),
+            ["setup.installing_title"] = ("正在安装 VoltDock...", "正在安裝 VoltDock...", "Installing VoltDock...", "VoltDock をインストール中..."),
+            ["setup.uninstalling_title"] = ("正在卸载 VoltDock...", "正在解除安裝 VoltDock...", "Uninstalling VoltDock...", "VoltDock をアンインストール中..."),
+            ["setup.step_stop_old"] = ("正在安全关闭运行中的 VoltDock...", "正在安全關閉執行中的 VoltDock...", "Closing running VoltDock instances...", "実行中の VoltDock を終了中..."),
+            ["setup.step_copy_files"] = ("正在部署 VoltDock 主程序...", "正在部署 VoltDock 主程式...", "Deploying VoltDock executable...", "VoltDock 本体を配置中..."),
+            ["setup.step_shortcuts"] = ("正在创建快捷方式...", "正在建立捷徑...", "Creating shortcuts...", "ショートカットを作成中..."),
+            ["setup.step_register"] = ("正在写入系统卸载入口与自启项...", "正在寫入系統解除安裝入口與自啟項...", "Registering app & startup entry...", "アンインストール情報と自動起動を登録中..."),
+            ["setup.step_done"] = ("安装完成", "安裝完成", "Installation complete", "インストール完了"),
+            ["setup.done_title"] = ("VoltDock 已准备就绪", "VoltDock 已準備就緒", "VoltDock is ready", "VoltDock の準備が完了しました"),
+            ["setup.done_sub_fmt"] = ("已纯净部署至 {0}", "已純淨部署至 {0}", "Installed cleanly to {0}", "{0} にインストールしました"),
+            ["setup.launch_now"] = ("立即启动 VoltDock", "立即啟動 VoltDock", "Launch VoltDock", "VoltDock を起動"),
+            ["setup.finish"] = ("完成", "完成", "Finish", "完了"),
+            ["setup.retry"] = ("重试", "重試", "Retry", "再試行"),
+            ["setup.close"] = ("关闭", "關閉", "Close", "閉じる"),
+            ["setup.cancel"] = ("取消", "取消", "Cancel", "キャンセル"),
+            ["setup.uninstall_title"] = ("卸载 VoltDock", "解除安裝 VoltDock", "Uninstall VoltDock", "VoltDock をアンインストール"),
+            ["setup.uninstall_desc"] = ("将移除主程序、桌面与开始菜单快捷方式以及开机自启项。", "將移除主程式、桌面與開始功能表捷徑以及開機自啟項。", "Removes the executable, shortcuts, and Windows startup entry.", "本体、ショートカット、スタートアップ登録を削除します。"),
+            ["setup.uninstall_purge"] = ("同时清除本地配置与 14 天电量历史", "同時清除本機設定與 14 天電量歷史", "Also delete local settings & 14-day battery history", "設定ファイルと14日間のバッテリー履歴も削除する"),
+            ["setup.uninstall_confirm"] = ("确认卸载", "確認解除安裝", "Uninstall", "アンインストール"),
+            ["setup.step_remove_shortcuts"] = ("正在清理桌面与开始菜单快捷方式...", "正在清理桌面與開始功能表捷徑...", "Removing shortcuts...", "ショートカットを削除中..."),
+            ["setup.step_remove_reg"] = ("正在清理注册表与卸载入口...", "正在清理登錄檔與解除安裝入口...", "Cleaning registry entries...", "レジストリ登録を削除中..."),
+            ["setup.step_remove_data"] = ("正在清除本地配置与历史记录...", "正在清除本機設定與歷史紀錄...", "Deleting local settings & history...", "設定と履歴データを削除中..."),
+            ["setup.step_remove_files"] = ("正在移除程序文件...", "正在移除程式檔案...", "Removing application files...", "プログラムファイルを削除中..."),
+            ["setup.step_uninstall_done"] = ("卸载完成", "解除安裝完成", "Uninstall complete", "アンインストール完了"),
+            ["setup.uninstall_done_title"] = ("已彻底卸载 VoltDock", "已徹底解除安裝 VoltDock", "VoltDock has been removed", "VoltDock を削除しました"),
+            ["setup.uninstall_done_sub"] = ("感谢使用 VoltDock，关闭此窗口后将自动清理残留文件。", "感謝使用 VoltDock，關閉此視窗後將自動清理殘留檔案。", "Thank you for using VoltDock. Remaining files will clear when closed.", "ご利用ありがとうございました。ウィンドウを閉じると残りのファイルも消去されます。"),
+            ["setup.err_title"] = ("操作未能完成", "操作未能完成", "Operation failed", "処理に失敗しました"),
+            ["setup.err_invalid_dir"] = ("请选择有效的安装目录。", "請選擇有效的安裝目錄。", "Please choose a valid installation folder.", "有効なインストール先フォルダーを選択してください。"),
+            ["setup.err_source_missing"] = ("未能定位安装包自身的可执行文件。", "未能定位安裝包自身的可執行檔。", "Could not locate installer executable.", "インストーラー実行ファイルが見つかりません。"),
         };
 
         public static void SetLanguage(AppLanguage setting)
@@ -318,6 +383,20 @@ namespace VoltDock.Services
                 DeviceKind.Laptop => T("kind.laptop"),
                 _ => T("kind.generic")
             };
+        }
+
+        public static string FormatIntervalSeconds(int seconds)
+        {
+            int clamped = AppPreferences.ClampRefreshIntervalSeconds(seconds);
+            if (clamped < 60)
+            {
+                return Tf("set.seconds_fmt", clamped);
+            }
+            if (clamped % 60 == 0)
+            {
+                return Tf("set.minutes_fmt", clamped / 60);
+            }
+            return Tf("set.min_sec_fmt", clamped / 60, clamped % 60);
         }
 
         public static string FormatDurationHours(double hours)

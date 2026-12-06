@@ -39,49 +39,39 @@ jobs:
           "numeric=$num" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           Write-Host "Resolved release version: $tag (numeric=$num)"
 
+      - name: Fetch official MiSans fonts (build-time embed)
+        shell: pwsh
+        run: ./scripts/fetch-misans.ps1
+
       - name: Build Release
         run: dotnet build -c Release --nologo
 
-      - name: Publish portable win-x64 EXE (framework-dependent)
+      - name: Publish portable win-x64 EXE (framework-dependent, MiSans embedded)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist/portable --nologo
           Copy-Item dist/portable/VoltDock.exe "dist/VoltDock-$v-win-x64-portable.exe"
 
-      - name: Publish standalone win-x64 EXE (self-contained)
+      - name: Publish standalone & Modern WPF single-file installer
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
           dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
           Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-standalone.exe"
+          Copy-Item dist/standalone/VoltDock.exe "dist/VoltDock-$v-win-x64-setup-singlefile.exe"
 
-      - name: Build Windows Installers (Inno Setup 7, singlefile + appdir)
+      - name: Build Modern WPF AppDir installer (zero duplicate runtime)
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          $num = "${{ steps.ver.outputs.numeric }}"
           dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $iscc = @(
-            "C:\Program Files\Inno Setup 7\ISCC.exe",
-            "C:\Program Files (x86)\Inno Setup 7\ISCC.exe",
-            "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe"
-          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $iscc) {
-            $is7Dir = Join-Path $env:RUNNER_TEMP "InnoSetup7"
-            $is7Installer = Join-Path $env:RUNNER_TEMP "innosetup-7.1.1-x64.exe"
-            Write-Host "Installing Inno Setup 7.1.1 (x64)..."
-            Invoke-WebRequest -Uri "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe" -OutFile $is7Installer
-            $proc = Start-Process -FilePath $is7Installer -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /DIR=`"$is7Dir`"" -Wait -PassThru
-            if ($proc.ExitCode -ne 0) { exit $proc.ExitCode }
-            $iscc = Join-Path $is7Dir "ISCC.exe"
-          }
-          & $iscc /? 2>&1 | Select-Object -First 2
-          & $iscc /Qp "/DInstallerLayout=singlefile" "/DMyAppVersion=$num" "/DMyAppTag=$v" "/DSourceDir=..\dist\standalone" installer\VoltDock.iss
+          ./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $iscc /Qp "/DInstallerLayout=appdir" "/DMyAppVersion=$num" "/DMyAppTag=$v" "/DSourceDir=..\dist\installer-payload" installer\VoltDock.iss
+          dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-appdir --nologo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item dist/setup-appdir/VoltDock.exe "dist/VoltDock-$v-win-x64-setup-appdir.exe"
 
       - name: Build Windows Installer MSI (WiX 5.0.2)
         shell: pwsh
@@ -98,16 +88,21 @@ jobs:
           & $wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d "ProductVersion=$num.0" -d "SourceExe=dist\standalone\VoltDock.exe" installer\VoltDock.wxs -o "dist\VoltDock-$v-win-x64.msi"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Run built-in self-test on binaries
+      - name: Run built-in self-test on all binaries
         shell: pwsh
         run: |
           $v = "${{ steps.ver.outputs.version }}"
-          & ".\dist\VoltDock-$v-win-x64-portable.exe" --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ".\dist\VoltDock-$v-win-x64-standalone.exe" --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & ".\dist\installer-payload\VoltDock.exe" --self-test
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($bin in @(
+            ".\dist\VoltDock-$v-win-x64-portable.exe",
+            ".\dist\VoltDock-$v-win-x64-standalone.exe",
+            ".\dist\VoltDock-$v-win-x64-setup-singlefile.exe",
+            ".\dist\VoltDock-$v-win-x64-setup-appdir.exe",
+            ".\dist\installer-payload\VoltDock.exe"
+          )) {
+            Write-Host "Self-testing $bin ..."
+            $p = Start-Process -FilePath $bin -ArgumentList "--self-test" -Wait -PassThru -NoNewWindow
+            if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+          }
 
       - name: Generate SHA256SUMS.txt
         shell: pwsh
@@ -155,11 +150,11 @@ jobs:
               '',
               '| File | Description | Requirement |',
               '| :--- | :--- | :--- |',
-              "| ``VoltDock-$v-win-x64-setup-singlefile.exe`` | Windows installer — cleanest 3-file single-file layout (~67.6 MB setup, ~76.5 MB disk) | Windows 10 / 11 x64 |",
-              "| ``VoltDock-$v-win-x64-setup-appdir.exe`` | Windows installer — smallest download & fastest launch (``app\`` subfolder, ~51.7 MB setup) | Windows 10 / 11 x64 |",
-              "| ``VoltDock-$v-win-x64.msi`` | Native Windows Installer (`.msi`, per-user zero-UAC, single-file layout, silent `msiexec /i ... /qn`) | Windows 10 / 11 x64 |",
-              "| ``VoltDock-$v-win-x64-portable.exe`` | Lightweight single-file portable build | [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |",
-              "| ``VoltDock-$v-win-x64-standalone.exe`` | Zero-install self-contained single-file build | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64-setup-singlefile.exe`` | **Recommended** Modern WPF One-Click Installer — 1-file clean install dir, auto dark/light & MiSans (~82.6 MB) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64-setup-appdir.exe`` | Modern WPF One-Click Installer — unpacked ``app\`` subfolder for fastest cold start (~90.4 MB) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64.msi`` | Native 64-bit Windows Installer (`.msi`, WiX 5, per-user zero-UAC, silent `msiexec /i ... /qn`) | Windows 10 / 11 x64 |",
+              "| ``VoltDock-$v-win-x64-portable.exe`` | Lightweight single-file portable build with embedded MiSans (~15.9 MB) | [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) |",
+              "| ``VoltDock-$v-win-x64-standalone.exe`` | Zero-install self-contained single-file build with embedded MiSans (~82.6 MB) | Windows 10 / 11 x64 |",
               '| `SHA256SUMS.txt` | SHA-256 checksums for release binaries | `Get-FileHash <file> -Algorithm SHA256` |',
               '',
               '---',

@@ -369,7 +369,9 @@ namespace VoltDock.UI
             return outer;
         }
 
-        public static ScrollViewer CreateThinScrollViewer(UIElement content, ThemePalette palette)
+        private const string ScrollThumbBrushKey = "VoltDockScrollThumbBrush";
+
+        public static ScrollViewer CreateThinScrollViewer(UIElement? content, ThemePalette palette)
         {
             var sv = new ScrollViewer
             {
@@ -379,11 +381,9 @@ namespace VoltDock.UI
                 PanningMode = PanningMode.VerticalOnly
             };
 
-            string thumbHex = palette.ScrollThumbBrush is SolidColorBrush scb
-                ? $"#{scb.Color.A:X2}{scb.Color.R:X2}{scb.Color.G:X2}{scb.Color.B:X2}"
-                : "#40FFFFFF";
+            UpdateThinScrollViewerTheme(sv, palette);
 
-            string xaml = $@"
+            const string xaml = @"
 <Style xmlns=""http://schemas.microsoft.com/winfx/2006/xaml/presentation""
        xmlns:x=""http://schemas.microsoft.com/winfx/2006/xaml""
        TargetType=""ScrollBar"">
@@ -401,7 +401,7 @@ namespace VoltDock.UI
               <Thumb>
                 <Thumb.Template>
                   <ControlTemplate TargetType=""Thumb"">
-                    <Border Background=""{thumbHex}"" CornerRadius=""3"" Margin=""2,2,2,2""/>
+                    <Border Background=""{DynamicResource VoltDockScrollThumbBrush}"" CornerRadius=""3"" Margin=""2,2,2,2""/>
                   </ControlTemplate>
                 </Thumb.Template>
               </Thumb>
@@ -418,10 +418,15 @@ namespace VoltDock.UI
 
             if (System.Windows.Markup.XamlReader.Parse(xaml) is Style sbStyle)
             {
-                sv.Resources.Add(typeof(ScrollBar), sbStyle);
+                sv.Resources[typeof(ScrollBar)] = sbStyle;
             }
 
             return sv;
+        }
+
+        public static void UpdateThinScrollViewerTheme(ScrollViewer sv, ThemePalette palette)
+        {
+            sv.Resources[ScrollThumbBrushKey] = palette.ScrollThumbBrush;
         }
 
         private static ControlTemplate CreateRoundedButtonTemplate(double radius, Brush hoverBg)

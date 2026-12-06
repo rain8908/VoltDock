@@ -1,16 +1,16 @@
 ﻿; VoltDock Windows Installer Script (Inno Setup 7, native x64)
 ; Usage:
 ;   Single-file layout (3 files in install dir, ~67.9 MB setup, ~76.6 MB on disk):
-;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+;     iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.2 /DMyAppTag=v2.3.2 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 ;   App-subfolder layout (clean root + app\ runtime, ~51.7 MB setup, fastest cold start):
-;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+;     iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.2 /DMyAppTag=v2.3.2 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
 
 #ifndef InstallerLayout
   #define InstallerLayout "singlefile"
 #endif
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.3.1"
+  #define MyAppVersion "2.3.2"
 #endif
 
 #ifndef MyAppTag
@@ -52,7 +52,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}/issues
 AppUpdatesURL={#MyAppURL}/releases
-DefaultDirName={autopf}\{#MyAppName}
+DefaultDirName={code:GetDefaultInstallDir}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 LicenseFile=..\LICENSE
@@ -66,6 +66,13 @@ UninstallDisplayName={#MyAppName} {#MyAppTag}
 Compression={#SetupCompression}
 SolidCompression=yes
 WizardStyle=modern dynamic
+DisableWelcomePage=no
+DisableReadyPage=yes
+WizardImageFile=assets\wizard-light.png
+WizardImageFileDynamicDark=assets\wizard-dark.png
+WizardSmallImageFile=assets\small-light.png
+WizardSmallImageFileDynamicDark=assets\small-dark.png
+WizardImageStretch=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=force
@@ -118,6 +125,23 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#ExeRelPath}"; Description: "{cm:LaunchProgram,{#MyAppName}}"; Flags: nowait postinstall skipifsilent
 
 [Code]
+function GetDefaultInstallDir(Param: String): String;
+var
+  S: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\VoltDock', 'InstallLocation', S) and (S <> '') then
+    Result := RemoveBackslashUnlessRoot(S)
+  else if RegQueryStringValue(HKCU, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppIdReg}', 'InstallLocation', S) and (S <> '') then
+    Result := RemoveBackslashUnlessRoot(S)
+  else if RegQueryStringValue(HKLM, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#MyAppIdReg}', 'InstallLocation', S) and (S <> '') then
+    Result := RemoveBackslashUnlessRoot(S)
+  else if RegQueryStringValue(HKCU, 'Software\VoltDock\MsiInstaller', 'InstallFolder', S) and (S <> '') then
+    Result := RemoveBackslashUnlessRoot(S);
+
+  if Result = '' then
+    Result := ExpandConstant('{autopf}\{#MyAppName}');
+end;
 procedure StopRunningVoltDock();
 var
   ResultCode: Integer;

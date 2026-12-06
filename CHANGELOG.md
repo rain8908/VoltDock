@@ -2,6 +2,25 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.3.2] — 2026-12-06
+
+### Added
+- **Brand-New Modern WPF One-Click Installer & Uninstaller (`UI/SetupWindow.cs`, `Services/InstallerEngine.cs`, `Services/SingleFileBundleExtractor.cs`, `Native/ShellLinkHelper.cs`)**:
+  - Borderless rounded Obsidian/Studio card UI matching VoltDock's visual language (auto dark/light tracking + quick theme toggle, 4 languages, native Win11 `OpenFolderDialog`, tactile toggle switches, silent CLI `--setup --quiet` / `--uninstall --quiet`).
+  - Powers **both** `setup-singlefile.exe` (clean 1-file install directory) and `setup-appdir.exe` (extracts its own `.NET 10` bundle + 7.8 MB host/CLR overlay directly to `app\` in ~0.6s for fastest cold launch, with zero duplicate `.NET` runtime bloat and layout switching right inside Custom Options).
+  - Automatically detects prior VoltDock installations across `HKCU`, `HKLM`, `WOW6432Node`, WiX MSI, and Startup entries, pre-fills the existing install path, and cleanly migrates legacy Inno Setup / MSI installations while preserving `%LocalAppData%\VoltDock` settings and 14-day history.
+  - Matching modern Uninstall dialog registered in Windows *Apps & Features*, with optional settings/history purge and zero-residue self-cleanup.
+- **Upgraded Polling Intervals (`10s`, `30s`, `1m`, `3m`, `5m`, and Custom `5s – 60m`)** (`Services/AppPreferences.cs`, `UI/ControlCenterWindow.cs`, `UI/QuickFlyoutWindow.cs`):
+  - Replaced `10 min` and `15 min` presets with **`10s`**, **`30s`**, and an inline **Custom** interval editor (`seconds` / `minutes` unit toggle + live range clamping) while seamlessly migrating legacy `RefreshIntervalMinutes` settings.
+- **Build-Time Official MiSans Typography (`scripts/fetch-misans.ps1`, `UI/ThemePalette.cs`, `VoltDock.csproj`)**:
+  - Automatically fetches unmodified official Xiaomi `MiSans-Regular.ttf` (400) & `MiSans-Semibold.ttf` (600) at build/CI time (excluded from the MIT Git repo via `.gitignore`) and embeds them across all installers, portable, and standalone builds, with Xiaomi MiSans attribution in Settings.
+
+### Fixed
+- **Control Center Scroll-Jump-to-Top (`UI/ControlCenterWindow.cs`, `UI/VectorVisuals.cs`)**: reused a persistent `ScrollViewer` with `DynamicResource` scrollbar theming so clicking any option, switching theme/language, or background polling preserves exact scroll position (resetting to top only when switching navigation tabs), and background refreshes no longer interrupt typing in custom fields.
+- **Transient Floating-Strip Bounce on Settings Change (`VoltDockApplication.cs`, `Native/TaskbarDockLocator.cs`)**: kept the active taskbar dock snapshot intact while rescanning in the background and applied optimistic inline positioning during width/offset/theme changes so the strip never flashes above the taskbar.
+
+---
+
 ## [v2.3.1] — 2026-12-06
 
 ### Added

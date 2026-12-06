@@ -18,3 +18,6 @@ publish/
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# Build-time fetched third-party fonts (e.g. MiSans; fetched during packaging, never committed to MIT repo)
+Assets/Fonts/

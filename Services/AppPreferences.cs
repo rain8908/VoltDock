@@ -39,7 +39,11 @@ namespace VoltDock.Services
         private const string RunSubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "VoltDock";
 
-        public static readonly int[] AllowedIntervals = { 1, 3, 5, 10, 15 };
+        public const int MinRefreshIntervalSeconds = 5;
+        public const int MaxRefreshIntervalSeconds = 3600;
+        public const int DefaultRefreshIntervalSeconds = 300;
+
+        public static readonly int[] PresetIntervalSeconds = { 10, 30, 60, 180, 300 };
         public static readonly int[] AllowedLowThresholds = { 10, 20, 30 };
         public static readonly int[] AllowedMaxStripItems = { 2, 3, 4 };
         public static readonly int[] AllowedOfflineCacheHours = { 0, 6, 24, 72 };
@@ -60,7 +64,8 @@ namespace VoltDock.Services
         public string DataDirectory => _dataDirectory;
 
         // Core display & polling
-        public int RefreshIntervalMinutes { get; private set; } = 5;
+        public int RefreshIntervalSeconds { get; private set; } = DefaultRefreshIntervalSeconds;
+        public bool IsPresetInterval => Array.IndexOf(PresetIntervalSeconds, RefreshIntervalSeconds) >= 0;
         public int LowBatteryThreshold { get; private set; } = 20;
         public DockMode DockMode { get; private set; } = DockMode.TaskbarInline;
         public int MaxStripItems { get; private set; } = 3;
@@ -152,7 +157,9 @@ namespace VoltDock.Services
         private sealed class SettingsDto
         {
             public int SchemaVersion { get; set; } = 2;
-            public int RefreshIntervalMinutes { get; set; } = 5;
+            public int? RefreshIntervalSeconds { get; set; }
+            [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+            public int? RefreshIntervalMinutes { get; set; }
             public int LowBatteryThreshold { get; set; } = 20;
             public DockMode DockMode { get; set; } = DockMode.TaskbarInline;
             public int MaxStripItems { get; set; } = 3;
@@ -199,7 +206,18 @@ namespace VoltDock.Services
                     return false;
                 }
 
-                RefreshIntervalMinutes = Array.IndexOf(AllowedIntervals, dto.RefreshIntervalMinutes) >= 0 ? dto.RefreshIntervalMinutes : 5;
+                if (dto.RefreshIntervalSeconds.HasValue && dto.RefreshIntervalSeconds.Value > 0)
+                {
+                    RefreshIntervalSeconds = ClampRefreshIntervalSeconds(dto.RefreshIntervalSeconds.Value);
+                }
+                else if (dto.RefreshIntervalMinutes.HasValue && dto.RefreshIntervalMinutes.Value > 0)
+                {
+                    RefreshIntervalSeconds = ClampRefreshIntervalSeconds(dto.RefreshIntervalMinutes.Value * 60);
+                }
+                else
+                {
+                    RefreshIntervalSeconds = DefaultRefreshIntervalSeconds;
+                }
                 LowBatteryThreshold = Array.IndexOf(AllowedLowThresholds, dto.LowBatteryThreshold) >= 0 ? dto.LowBatteryThreshold : 20;
                 DockMode = Enum.IsDefined(typeof(DockMode), dto.DockMode) ? dto.DockMode : DockMode.TaskbarInline;
                 MaxStripItems = Array.IndexOf(AllowedMaxStripItems, dto.MaxStripItems) >= 0 ? dto.MaxStripItems : 3;
@@ -289,11 +307,11 @@ namespace VoltDock.Services
                     foundAny = true;
                     string[] parts = display.Split('|');
                     if (parts.Length >= 3
-                        && int.TryParse(parts[0], out int interval) && Array.IndexOf(AllowedIntervals, interval) >= 0
+                        && int.TryParse(parts[0], out int intervalMin) && intervalMin >= 1 && intervalMin <= 60
                         && int.TryParse(parts[1], out int low) && Array.IndexOf(AllowedLowThresholds, low) >= 0
                         && int.TryParse(parts[2], out int mode) && mode >= 0 && mode <= 2)
                     {
-                        RefreshIntervalMinutes = interval;
+                        RefreshIntervalSeconds = ClampRefreshIntervalSeconds(intervalMin * 60);
                         LowBatteryThreshold = low;
                         DockMode = (DockMode)mode;
                     }
@@ -361,7 +379,7 @@ namespace VoltDock.Services
                 var dto = new SettingsDto
                 {
                     SchemaVersion = 2,
-                    RefreshIntervalMinutes = RefreshIntervalMinutes,
+                    RefreshIntervalSeconds = RefreshIntervalSeconds,
                     LowBatteryThreshold = LowBatteryThreshold,
                     DockMode = DockMode,
                     MaxStripItems = MaxStripItems,
@@ -399,15 +417,26 @@ namespace VoltDock.Services
             }
         }
 
+        public static int ClampRefreshIntervalSeconds(int seconds)
+        {
+            return Math.Clamp(seconds, MinRefreshIntervalSeconds, MaxRefreshIntervalSeconds);
+        }
+
+        public void SetRefreshIntervalSeconds(int intervalSeconds)
+        {
+            RefreshIntervalSeconds = ClampRefreshIntervalSeconds(intervalSeconds);
+            SaveToJson();
+        }
+
         public void SaveDisplay(
-            int intervalMinutes,
+            int intervalSeconds,
             int lowThreshold,
             DockMode dockMode,
             int maxStripItems,
             bool showSystemBattery,
             bool lowBatteryNotifications)
         {
-            RefreshIntervalMinutes = Array.IndexOf(AllowedIntervals, intervalMinutes) >= 0 ? intervalMinutes : 5;
+            RefreshIntervalSeconds = ClampRefreshIntervalSeconds(intervalSeconds);
             LowBatteryThreshold = Array.IndexOf(AllowedLowThresholds, lowThreshold) >= 0 ? lowThreshold : 20;
             DockMode = dockMode;
             MaxStripItems = Array.IndexOf(AllowedMaxStripItems, maxStripItems) >= 0 ? maxStripItems : 3;
