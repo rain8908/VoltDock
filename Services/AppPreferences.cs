@@ -74,6 +74,7 @@ namespace VoltDock.Services
         public bool FullBatteryNotifications { get; private set; } = true;
         public bool FullscreenDoNotDisturb { get; private set; } = true;
         public bool AlertSoundEnabled { get; private set; } = true;
+        public AlertDeliveryMode AlertMode { get; private set; } = AlertDeliveryMode.ThemeToast;
         public int OfflineCacheHours { get; private set; } = 24;
 
         // Taskbar strip & multi-monitor customization
@@ -163,6 +164,7 @@ namespace VoltDock.Services
             public bool FullBatteryNotifications { get; set; } = true;
             public bool FullscreenDoNotDisturb { get; set; } = true;
             public bool AlertSoundEnabled { get; set; } = true;
+            public AlertDeliveryMode AlertMode { get; set; } = AlertDeliveryMode.ThemeToast;
             public int OfflineCacheHours { get; set; } = 24;
 
             public bool CompactStrip { get; set; }
@@ -209,6 +211,7 @@ namespace VoltDock.Services
                 FullBatteryNotifications = dto.FullBatteryNotifications;
                 FullscreenDoNotDisturb = dto.FullscreenDoNotDisturb;
                 AlertSoundEnabled = dto.AlertSoundEnabled;
+                AlertMode = Enum.IsDefined(typeof(AlertDeliveryMode), dto.AlertMode) ? dto.AlertMode : AlertDeliveryMode.ThemeToast;
                 OfflineCacheHours = Array.IndexOf(AllowedOfflineCacheHours, dto.OfflineCacheHours) >= 0 ? dto.OfflineCacheHours : 24;
 
                 CompactStrip = dto.CompactStrip;
@@ -369,6 +372,7 @@ namespace VoltDock.Services
                     FullBatteryNotifications = FullBatteryNotifications,
                     FullscreenDoNotDisturb = FullscreenDoNotDisturb,
                     AlertSoundEnabled = AlertSoundEnabled,
+                    AlertMode = AlertMode,
                     OfflineCacheHours = OfflineCacheHours,
                     CompactStrip = CompactStrip,
                     HoverToOpenFlyout = HoverToOpenFlyout,
@@ -418,6 +422,12 @@ namespace VoltDock.Services
             FullBatteryNotifications = fullBattery;
             FullscreenDoNotDisturb = fullscreenDnd;
             AlertSoundEnabled = soundEnabled;
+            SaveToJson();
+        }
+
+        public void SetAlertMode(AlertDeliveryMode mode)
+        {
+            AlertMode = Enum.IsDefined(typeof(AlertDeliveryMode), mode) ? mode : AlertDeliveryMode.ThemeToast;
             SaveToJson();
         }
 
@@ -636,7 +646,7 @@ namespace VoltDock.Services
                     Percent = r.Percent.Value,
                     IsEstimated = r.IsEstimated,
                     LinkText = r.LinkText,
-                    LastSeenUtc = r.LastSeenUtc ?? now
+                    LastSeenUtc = nowUtc ?? r.LastSeenUtc ?? now
                 };
                 changed = true;
             }

@@ -123,11 +123,11 @@
 
 [最新リリースページ](https://github.com/rain8908/VoltDock/releases/latest) から用途に合わせてダウンロードしてください（ファイル名にはバージョン `vX.Y.Z` が自動付与され、`SHA256SUMS.txt` が同梱されます）：
 
-- **`VoltDock-v2.3.0-win-x64-setup-singlefile.exe`**（約 67.9 MB・**推奨**）：Inno Setup 7 製の省容量インストーラー（4 言語＆OS ライト/ダーク連動、3 ファイル構成、`.NET 10` ランタイム同梱・自動起動・アップグレード時の旧ファイル自動清掃対応）。
-- **`VoltDock-v2.3.0-win-x64-setup-appdir.exe`**（約 51.7 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
-- **`VoltDock-v2.3.0-win-x64.msi`**（約 72 MB）：ネイティブ 64-bit Windows Installer `.msi`（WiX 5、UAC 不要ユーザーインストール、1 ファイル構成、`msiexec /i ... /qn` サイレント配布対応）。
-- **`VoltDock-v2.3.0-win-x64-portable.exe`**（約 832 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
-- **`VoltDock-v2.3.0-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
+- **`VoltDock-v2.3.1-win-x64-setup-singlefile.exe`**（約 67.9 MB・**推奨**）：Inno Setup 7 製の省容量インストーラー（4 言語＆OS ライト/ダーク連動、3 ファイル構成、`.NET 10` ランタイム同梱・自動起動・アップグレード時の旧ファイル自動清掃対応）。
+- **`VoltDock-v2.3.1-win-x64-setup-appdir.exe`**（約 51.7 MB）：最小ダウンロードサイズ＆最速コールドスタート版インストーラー（ランタイム DLL を `app\` サブフォルダに格納しルートをすっきり維持）。
+- **`VoltDock-v2.3.1-win-x64.msi`**（約 72 MB）：ネイティブ 64-bit Windows Installer `.msi`（WiX 5、UAC 不要ユーザーインストール、1 ファイル構成、`msiexec /i ... /qn` サイレント配布対応）。
+- **`VoltDock-v2.3.1-win-x64-portable.exe`**（約 832 KB）：軽量ポータブル版（[.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0) が必要）。
+- **`VoltDock-v2.3.1-win-x64-standalone.exe`**（約 72.3 MB）：インストール不要のランタイム同梱単一 EXE 版。
 
 ### コマンドラインオプション
 
@@ -157,10 +157,10 @@ dotnet publish -c Release -r win-x64 --self-contained false -p:PublishSingleFile
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -o dist/standalone --nologo
 
 # Windows インストーラー作成（Inno Setup 7 ＋ WiX 5 MSI）
-iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\standalone installer\VoltDock.iss
+iscc /DInstallerLayout=singlefile /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\standalone installer\VoltDock.iss
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
-iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.0 /DMyAppTag=v2.3.0 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
-wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.0.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.0-win-x64.msi
+iscc /DInstallerLayout=appdir /DMyAppVersion=2.3.1 /DMyAppTag=v2.3.1 /DSourceDir=..\dist\installer-payload installer\VoltDock.iss
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.1.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.1-win-x64.msi
 ```
 
 ---

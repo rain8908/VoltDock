@@ -7,11 +7,11 @@
     VoltDock Windows Installer (.msi) — WiX Toolset v5 (native x64, per-user, single-file payload)
     Build example:
       wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext ^
-        -d ProductVersion=2.3.0.0 -d SourceExe=dist\standalone\VoltDock.exe ^
-        installer\VoltDock.wxs -o dist\VoltDock-v2.3.0-win-x64.msi
+        -d ProductVersion=2.3.1.0 -d SourceExe=dist\standalone\VoltDock.exe ^
+        installer\VoltDock.wxs -o dist\VoltDock-v2.3.1-win-x64.msi
   -->
   <?ifndef ProductVersion ?>
-    <?define ProductVersion = "2.3.0.0" ?>
+    <?define ProductVersion = "2.3.1.0" ?>
   <?endif ?>
   <?ifndef SourceExe ?>
     <?define SourceExe = "dist\standalone\VoltDock.exe" ?>

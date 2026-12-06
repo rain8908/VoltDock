@@ -2,6 +2,18 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.3.1] — 2026-12-06
+
+### Added
+- **Selectable Notification Style (`AlertDeliveryMode`: Theme Card / Windows Notice / Both)** (`Models/BatteryReading.cs`, `Services/AppPreferences.cs`, `VoltDockApplication.cs`, `UI/ControlCenterWindow.cs`):
+  - Choose between VoltDock's theme-synced floating toast card, native **Windows System Notifications** (persisted in Windows Notification Center history, clickable to open Quick Flyout or update downloads), or **Both** simultaneously (with smart anti-double-chime audio handling).
+- **One-Click `🔔 Test Alert` Preview Button (`UI/ControlCenterWindow.cs`, `Services/Localizer.cs`)**: preview your currently selected alert style immediately from Settings across all 4 built-in languages.
+
+### Fixed
+- **Offline Sleep Cache Timestamp & Clock-Skew Resilience (`Services/AppPreferences.cs`, `Services/ProtocolRegistry.cs`)**: ensured `UpdateOfflineCache` respects explicit timestamps deterministically and added clock-skew tolerance (`-15 min`) so NTP backward adjustments never prematurely hide sleeping peripherals.
+
+---
+
 ## [v2.3.0] — 2026-12-06
 
 ### Added

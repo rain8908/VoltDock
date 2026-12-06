@@ -146,7 +146,7 @@ namespace VoltDock.Services
                         continue;
                     }
                     double ageHours = (now - snap.LastSeenUtc).TotalHours;
-                    if (ageHours < 0 || ageHours > prefs.OfflineCacheHours)
+                    if (ageHours < -0.25 || ageHours > prefs.OfflineCacheHours)
                     {
                         continue;
                     }

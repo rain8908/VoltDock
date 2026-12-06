@@ -35,6 +35,7 @@ namespace VoltDock.UI
         public required Action<string> OnClearDeviceHistory { get; init; }
         public required Action OnCheckUpdates { get; init; }
         public required Action<string> OnOpenUrl { get; init; }
+        public required Action OnTestAlert { get; init; }
     }
 
     public sealed class ControlCenterWindow : Window
@@ -1564,6 +1565,33 @@ namespace VoltDock.UI
                 }));
             }
             alertCardStack.Children.Add(BuildInlineSettingRow(Localizer.T("set.offline_cache"), null, cacheRow, pal, hasDivider: true));
+
+            var alertModeRow = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+            alertModeRow.Children.Add(MakeOptionPill(Localizer.T("set.alert_mode_toast"), _prefs.AlertMode == AlertDeliveryMode.ThemeToast, pal, () =>
+            {
+                _prefs.SetAlertMode(AlertDeliveryMode.ThemeToast);
+                _cb.OnPreferencesChanged(false);
+            }));
+            alertModeRow.Children.Add(MakeOptionPill(Localizer.T("set.alert_mode_system"), _prefs.AlertMode == AlertDeliveryMode.WindowsNotification, pal, () =>
+            {
+                _prefs.SetAlertMode(AlertDeliveryMode.WindowsNotification);
+                _cb.OnPreferencesChanged(false);
+            }));
+            alertModeRow.Children.Add(MakeOptionPill(Localizer.T("set.alert_mode_both"), _prefs.AlertMode == AlertDeliveryMode.Both, pal, () =>
+            {
+                _prefs.SetAlertMode(AlertDeliveryMode.Both);
+                _cb.OnPreferencesChanged(false);
+            }));
+            Button testAlertBtn = VectorVisuals.CreatePillButton(
+                Localizer.T("set.alert_test"),
+                pal,
+                activeOrPrimary: false,
+                onClick: _cb.OnTestAlert,
+                fontSize: 11,
+                padding: new Thickness(10, 5, 10, 5));
+            testAlertBtn.Margin = new Thickness(4, 0, 0, 4);
+            alertModeRow.Children.Add(testAlertBtn);
+            alertCardStack.Children.Add(BuildStackedSettingRow(Localizer.T("set.alert_mode"), Localizer.T("set.alert_mode_desc"), alertModeRow, pal, hasDivider: true));
 
             alertCardStack.Children.Add(BuildToggleRow(Localizer.T("set.low_notify"), string.Empty, _prefs.LowBatteryNotifications, pal, true, v =>
             {

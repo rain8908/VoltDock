@@ -35,6 +35,13 @@ namespace VoltDock.Models
         Ja = 4
     }
 
+    public enum AlertDeliveryMode
+    {
+        ThemeToast = 0,
+        WindowsNotification = 1,
+        Both = 2
+    }
+
     public sealed class BatteryReading
     {
         public string Id { get; }

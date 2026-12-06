@@ -130,6 +130,7 @@ namespace VoltDock.Services
             ["alert.update_title_fmt"] = ("发现 VoltDock 新版本 {0}", "發現 VoltDock 新版本 {0}", "VoltDock {0} Available", "新バージョン VoltDock {0}"),
             ["alert.update_action"] = ("前往下载", "前往下載", "Download", "ダウンロード"),
             ["alert.dismiss"] = ("知道了", "知道了", "Dismiss", "閉じる"),
+            ["alert.test_device"] = ("示例无线外设 (15%)", "範例無線週邊 (15%)", "Sample Wireless Device (15%)", "サンプル無線機器 (15%)"),
 
             // Settings sections & rows
             ["set.sec_theme"] = ("外观皮肤", "外觀皮膚", "Visual Theme", "外観テーマ"),
@@ -161,7 +162,13 @@ namespace VoltDock.Services
             ["set.offline_cache"] = ("休眠离线保留时长", "休眠離線保留時長", "Offline Cache Duration", "休止中の保持時間"),
             ["set.cache_off"] = ("关闭", "關閉", "Off", "オフ"),
             ["set.hours_fmt"] = ("{0} 小时", "{0} 小時", "{0}h", "{0} 時間"),
-            ["set.low_notify"] = ("低电量浮层提醒", "低電量彈窗提醒", "Low Battery Alerts", "低バッテリー通知"),
+            ["set.low_notify"] = ("低电量提醒", "低電量提醒", "Low Battery Alerts", "低バッテリー通知"),
+            ["set.alert_mode"] = ("提醒呈现方式", "提醒呈現方式", "Notification Style", "通知の表示形式"),
+            ["set.alert_mode_desc"] = ("“系统通知”会写入 Windows 右下角通知中心，方便事后回看", "「系統通知」會寫入 Windows 右下角通知中心，方便事後回看", "Windows Notice appears in the system Notification Center history", "「システム通知」は Windows の通知センター履歴にも残ります"),
+            ["set.alert_mode_toast"] = ("主题浮层", "主題彈窗", "Theme Card", "テーマカード"),
+            ["set.alert_mode_system"] = ("系统通知", "系統通知", "Windows Notice", "システム通知"),
+            ["set.alert_mode_both"] = ("两者同时", "兩者同時", "Both", "両方"),
+            ["set.alert_test"] = ("🔔 测试提醒", "🔔 測試提醒", "🔔 Test Alert", "🔔 テスト通知"),
             ["set.full_notify"] = ("充满电（100%）提醒", "充滿電（100%）提醒", "Fully Charged (100%) Alert", "満充電 (100%) 通知"),
             ["set.fullscreen_dnd"] = ("全屏游戏/视频免打扰", "全螢幕遊戲/影片免打擾", "Fullscreen Do Not Disturb", "全画面時の通知抑制"),
             ["set.alert_sound"] = ("提醒柔和提示音", "提醒柔和提示音", "Soft Alert Sound", "通知サウンド"),

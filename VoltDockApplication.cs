@@ -50,6 +50,7 @@ namespace VoltDock
         private readonly HashSet<string> _notifiedLowDevices = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _wasChargingNotFull = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _notifiedFullDevices = new(StringComparer.OrdinalIgnoreCase);
+        private Action? _lastBalloonAction;
 
         private bool _refreshing;
         private bool _checkingUpdates;
@@ -101,6 +102,14 @@ namespace VoltDock
                 else if (e.Button == WinForms.MouseButtons.Right)
                 {
                     _wpfApp.Dispatcher.BeginInvoke(new Action(ShowContextMenuAtCursor));
+                }
+            };
+            _tray.BalloonTipClicked += (_, _) =>
+            {
+                Action? act = _lastBalloonAction;
+                if (act != null)
+                {
+                    _wpfApp.Dispatcher.BeginInvoke(act);
                 }
             };
 
@@ -175,7 +184,8 @@ namespace VoltDock
                     OnForgetOfflineDevice = ForgetOfflineDevice,
                     OnClearDeviceHistory = ClearDeviceHistory,
                     OnCheckUpdates = () => _ = CheckForUpdatesAsync(silent: false),
-                    OnOpenUrl = OpenExternalUrl
+                    OnOpenUrl = OpenExternalUrl,
+                    OnTestAlert = SendTestAlert
                 });
 
             _strip.PrimaryClicked += (_, _) => HandlePrimaryClick(fromTray: false);
@@ -907,6 +917,19 @@ namespace VoltDock
             _controlCenter.SetRefreshState(_refreshing, _lastRefresh);
         }
 
+        private void SendTestAlert()
+        {
+            if (_closing) return;
+            ShowToast(
+                AlertToastKind.LowBattery,
+                Localizer.T("alert.low_title"),
+                Localizer.Tf("alert.low_body_fmt", Localizer.T("alert.test_device")),
+                Localizer.T("app.quick_flyout"),
+                () => OpenPanel(controlCenter: false),
+                playSound: true,
+                durationSeconds: 6.0);
+        }
+
         private void ShowToast(
             AlertToastKind kind,
             string title,
@@ -916,12 +939,39 @@ namespace VoltDock
             bool playSound,
             double durationSeconds = 6.0)
         {
-            WinForms.Screen? scr = ResolveTargetScreen();
-            if (scr == null) return;
+            AlertDeliveryMode mode = _prefs.AlertMode;
+            bool useToast = mode == AlertDeliveryMode.ThemeToast || mode == AlertDeliveryMode.Both;
+            bool useSystem = mode == AlertDeliveryMode.WindowsNotification || mode == AlertDeliveryMode.Both;
 
-            _alertToast.ShowAlert(kind, title, body, actionText, onAction, scr.WorkingArea, durationSeconds);
+            if (useToast)
+            {
+                WinForms.Screen? scr = ResolveTargetScreen();
+                if (scr != null)
+                {
+                    _alertToast.ShowAlert(kind, title, body, actionText, onAction, scr.WorkingArea, durationSeconds);
+                }
+            }
 
-            if (playSound && _prefs.AlertSoundEnabled)
+            if (useSystem)
+            {
+                try
+                {
+                    _lastBalloonAction = onAction;
+                    _tray.BalloonTipTitle = title;
+                    _tray.BalloonTipText = body;
+                    _tray.BalloonTipIcon = kind == AlertToastKind.LowBattery
+                        ? WinForms.ToolTipIcon.Warning
+                        : WinForms.ToolTipIcon.Info;
+                    _tray.ShowBalloonTip((int)Math.Round(Math.Clamp(durationSeconds, 3.0, 15.0) * 1000));
+                }
+                catch
+                {
+                    // Ignore Windows shell notification failures
+                }
+            }
+
+            // Windows native notifications already emit their own chime; avoid double-beeping in System/Both mode
+            if (playSound && _prefs.AlertSoundEnabled && !useSystem)
             {
                 try
                 {

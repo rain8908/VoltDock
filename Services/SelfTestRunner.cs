@@ -426,6 +426,7 @@ namespace VoltDock.Services
                 prefs.SetLanguage(AppLanguage.En);
                 prefs.SetStripPreferences(compactStrip: true, hoverToOpenFlyout: true, preferredMonitorDevice: "DISPLAY2", horizontalOffsetPx: -24);
                 prefs.SetAlertPreferences(lowBattery: true, fullBattery: true, fullscreenDnd: true, soundEnabled: false);
+                prefs.SetAlertMode(AlertDeliveryMode.Both);
                 prefs.SetOfflineCacheHours(24);
                 prefs.SetDeviceAlias("dev:kb", "Work 98Pro");
                 prefs.SetDeviceKindOverride("dev:kb", DeviceKind.Keyboard);
@@ -445,6 +446,7 @@ namespace VoltDock.Services
                     && reloaded.HoverToOpenFlyout
                     && reloaded.HorizontalOffsetPx == -24
                     && !reloaded.AlertSoundEnabled
+                    && reloaded.AlertMode == AlertDeliveryMode.Both
                     && reloaded.PreferredMonitorDevice == "DISPLAY2");
 
                 // Merge with only mouse online 3h later: keyboard appears as offline cached with alias + icon, hidden pad stays hidden
