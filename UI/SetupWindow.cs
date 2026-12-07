@@ -29,6 +29,7 @@ namespace VoltDock.UI
 
         private readonly bool _uninstallMode;
         private readonly bool _supportsAppDir;
+        private readonly bool _hasPerMachineLegacy;
         private readonly string _versionText;
         private readonly ExistingInstallationInfo? _existing;
         private readonly InstallOptions _options;
@@ -39,6 +40,8 @@ namespace VoltDock.UI
         private readonly Border _topAccentBar;
         private readonly StackPanel _bodyStack;
 
+        private Button? _installBtn;
+        private TextBlock? _dirErrorText;
         private UiTheme _theme;
         private ViewStage _stage = ViewStage.Ready;
         private bool _customExpanded;
@@ -56,6 +59,7 @@ namespace VoltDock.UI
             _supportsAppDir = SingleFileBundleExtractor.HasEmbeddedAppDirOverlay(Environment.ProcessPath);
             _versionText = UpdateChecker.GetCurrentVersionString();
             _existing = InstallerEngine.DetectExistingInstallation();
+            _hasPerMachineLegacy = !uninstallMode && InstallerEngine.DetectAllLegacyInstallations().Exists(x => x.IsPerMachine);
             _theme = AppPreferences.IsLightTaskbar() ? UiTheme.Studio : UiTheme.Obsidian;
 
             string defaultDir = !string.IsNullOrWhiteSpace(initialDirOverride)
@@ -377,6 +381,18 @@ namespace VoltDock.UI
                     TextTrimming = TextTrimming.CharacterEllipsis,
                     Margin = new Thickness(0, 3, 0, 0)
                 });
+                if (_hasPerMachineLegacy)
+                {
+                    noticeStack.Children.Add(new TextBlock
+                    {
+                        Text = Localizer.T("setup.legacy_uac_hint"),
+                        FontFamily = pal.UiFont,
+                        FontSize = 10.5,
+                        Foreground = pal.TextMuted,
+                        TextWrapping = TextWrapping.Wrap,
+                        Margin = new Thickness(0, 4, 0, 0)
+                    });
+                }
 
                 _bodyStack.Children.Add(new Border
                 {
@@ -391,6 +407,7 @@ namespace VoltDock.UI
             }
 
             // Primary big CTA button
+            bool dirValid = InstallerEngine.ValidateInstallDir(_options.InstallDir, out string? initialDirErrKey);
             string ctaText = _existing != null
                 ? Localizer.Tf("setup.upgrade_now_fmt", _versionText)
                 : Localizer.T("setup.install_now");
@@ -404,7 +421,12 @@ namespace VoltDock.UI
                 cornerRadius: 11);
             installBtn.HorizontalAlignment = HorizontalAlignment.Stretch;
             installBtn.Margin = new Thickness(0, 2, 0, 12);
+            installBtn.IsEnabled = dirValid;
+            installBtn.Opacity = dirValid ? 1.0 : 0.45;
+            _installBtn = installBtn;
+            _dirErrorText = null;
             _bodyStack.Children.Add(installBtn);
+            _ = initialDirErrKey;
 
             // Secondary row: customize options toggle + MIT link
             var footerRow = new DockPanel { Margin = new Thickness(-4, 0, -4, _customExpanded ? 10 : 0) };
@@ -482,6 +504,19 @@ namespace VoltDock.UI
             DockPanel.SetDock(browseBtn, Dock.Right);
             pathDock.Children.Add(browseBtn);
 
+            bool initDirOk = InstallerEngine.ValidateInstallDir(_options.InstallDir, out string? initErrKey);
+            var dirErrText = new TextBlock
+            {
+                Text = initDirOk ? string.Empty : Localizer.T(initErrKey ?? "setup.err_invalid_dir"),
+                FontFamily = pal.UiFont,
+                FontSize = 10.5,
+                Foreground = ThemePalette.Solid("#EF4444"),
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, -6, 0, 10),
+                Visibility = initDirOk ? Visibility.Collapsed : Visibility.Visible
+            };
+            _dirErrorText = dirErrText;
+
             var pathBox = new TextBox
             {
                 Text = _options.InstallDir,
@@ -491,13 +526,26 @@ namespace VoltDock.UI
                 Background = pal.IconBadgeBackground,
                 Foreground = pal.TextPrimary,
                 CaretBrush = pal.TextPrimary,
-                BorderBrush = pal.CardBorder,
+                BorderBrush = initDirOk ? pal.CardBorder : ThemePalette.Solid("#EF4444"),
                 BorderThickness = new Thickness(1),
                 VerticalContentAlignment = VerticalAlignment.Center
             };
-            pathBox.TextChanged += (_, _) => _options.InstallDir = pathBox.Text;
+            pathBox.TextChanged += (_, _) =>
+            {
+                _options.InstallDir = pathBox.Text;
+                bool ok = InstallerEngine.ValidateInstallDir(_options.InstallDir, out string? errKey);
+                pathBox.BorderBrush = ok ? pal.CardBorder : ThemePalette.Solid("#EF4444");
+                dirErrText.Text = ok ? string.Empty : Localizer.T(errKey ?? "setup.err_invalid_dir");
+                dirErrText.Visibility = ok ? Visibility.Collapsed : Visibility.Visible;
+                if (_installBtn != null)
+                {
+                    _installBtn.IsEnabled = ok;
+                    _installBtn.Opacity = ok ? 1.0 : 0.45;
+                }
+            };
             pathDock.Children.Add(pathBox);
             stack.Children.Add(pathDock);
+            stack.Children.Add(dirErrText);
 
             if (_supportsAppDir)
             {
@@ -649,7 +697,9 @@ namespace VoltDock.UI
                 });
                 done.Children.Add(new TextBlock
                 {
-                    Text = Localizer.T("setup.uninstall_done_sub"),
+                    Text = !string.IsNullOrWhiteSpace(_result?.WarningMessage)
+                        ? _result.WarningMessage
+                        : Localizer.T("setup.uninstall_done_sub"),
                     FontFamily = pal.UiFont,
                     FontSize = 12,
                     Foreground = pal.TextSecondary,

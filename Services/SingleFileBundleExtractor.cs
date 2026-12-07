@@ -215,6 +215,17 @@ namespace VoltDock.Services
                 byte fileType = br.ReadByte();
                 string relPath = br.ReadString();
 
+                if (offset < 0 || size < 0 || compressedSize < 0)
+                {
+                    throw new InvalidDataException($"Invalid bundle entry bounds: {relPath}");
+                }
+
+                long rawLen = compressedSize > 0 ? compressedSize : size;
+                if (rawLen > 0 && (offset >= fs.Length || offset + rawLen > fs.Length))
+                {
+                    throw new InvalidDataException($"Bundle entry exceeds executable length: {relPath}");
+                }
+
                 list.Add(new SingleFileBundleEntry
                 {
                     Offset = offset,
@@ -228,13 +239,14 @@ namespace VoltDock.Services
             return list;
         }
 
-        private static long LocateBundleHeaderOffset(FileStream fs)
+        internal static long LocateBundleHeaderOffset(FileStream fs)
         {
-            // Bundle signature lives inside the singlefilehost PE image (typically ~8-12 MB from file start).
-            // Scan in 1 MB overlapping chunks up to 24 MB so we never allocate the whole 85 MB file in RAM.
+            // Bundle signature normally lives inside the singlefilehost PE image (~8-12 MB from start),
+            // but scan the full stream in 1 MB overlapping chunks and validate each candidate header
+            // so signature collisions or large hosts can never misdirect extraction.
             const int chunkSize = 1024 * 1024;
             const int overlap = 48;
-            long maxScan = Math.Min(fs.Length, 24L * 1024 * 1024);
+            long maxScan = fs.Length;
             byte[] buffer = new byte[chunkSize + overlap];
 
             fs.Position = 0;
@@ -251,10 +263,25 @@ namespace VoltDock.Services
                 }
 
                 int validLen = carried + read;
-                int idx = buffer.AsSpan(0, validLen).IndexOf(BundleSignature);
-                if (idx >= 8)
+                int searchFrom = 0;
+                while (searchFrom < validLen)
                 {
-                    return BitConverter.ToInt64(buffer, idx - 8);
+                    int relIdx = buffer.AsSpan(searchFrom, validLen - searchFrom).IndexOf(BundleSignature);
+                    if (relIdx < 0)
+                    {
+                        break;
+                    }
+
+                    int idx = searchFrom + relIdx;
+                    if (idx >= 8)
+                    {
+                        long candidate = BitConverter.ToInt64(buffer, idx - 8);
+                        if (candidate > 0 && candidate < fs.Length && IsPlausibleBundleHeader(fs, candidate))
+                        {
+                            return candidate;
+                        }
+                    }
+                    searchFrom = idx + 1;
                 }
 
                 carried = Math.Min(overlap, validLen);
@@ -263,6 +290,64 @@ namespace VoltDock.Services
             }
 
             return -1;
+        }
+
+        private static bool IsPlausibleBundleHeader(FileStream fs, long offset)
+        {
+            long savedPos = fs.Position;
+            try
+            {
+                fs.Position = offset;
+                using var br = new BinaryReader(fs, System.Text.Encoding.UTF8, leaveOpen: true);
+                uint major = br.ReadUInt32();
+                _ = br.ReadUInt32(); // minor
+                int fileCount = br.ReadInt32();
+                if (major < 1 || major > 6 || fileCount <= 0 || fileCount > 20000)
+                {
+                    return false;
+                }
+
+                string bundleId = br.ReadString();
+                if (bundleId.Length > 256)
+                {
+                    return false;
+                }
+
+                if (major >= 2)
+                {
+                    if (fs.Position + 40 > fs.Length)
+                    {
+                        return false;
+                    }
+                    fs.Position += 40;
+                }
+
+                // Spot-check the first entry to confirm header structure and bounds
+                long entryOffset = br.ReadInt64();
+                long entrySize = br.ReadInt64();
+                long entryCompressed = major >= 6 ? br.ReadInt64() : 0L;
+                _ = br.ReadByte();
+                string firstPath = br.ReadString();
+
+                if (string.IsNullOrWhiteSpace(firstPath) || firstPath.Length > 512)
+                {
+                    return false;
+                }
+
+                long rawLen = entryCompressed > 0 ? entryCompressed : entrySize;
+                return entryOffset >= 0
+                    && entrySize >= 0
+                    && entryCompressed >= 0
+                    && (rawLen == 0 || (entryOffset < fs.Length && entryOffset + rawLen <= fs.Length));
+            }
+            catch
+            {
+                return false;
+            }
+            finally
+            {
+                fs.Position = savedPos;
+            }
         }
 
         private static void ExtractEntryToFile(FileStream fs, SingleFileBundleEntry entry, string destPath)
@@ -280,6 +365,12 @@ namespace VoltDock.Services
                 using var slice = new BoundedReadStream(fs, entry.Size);
                 slice.CopyTo(dst);
             }
+
+            if (dst.Length != entry.Size)
+            {
+                throw new InvalidDataException(
+                    $"Bundle entry length mismatch for '{entry.RelativePath}': expected {entry.Size} bytes, extracted {dst.Length} bytes.");
+            }
         }
 
         private static byte[] ReadEntryBytes(FileStream fs, SingleFileBundleEntry entry)
@@ -296,6 +387,12 @@ namespace VoltDock.Services
             {
                 using var slice = new BoundedReadStream(fs, entry.Size);
                 slice.CopyTo(ms);
+            }
+
+            if (ms.Length != entry.Size)
+            {
+                throw new InvalidDataException(
+                    $"Bundle entry length mismatch for '{entry.RelativePath}': expected {entry.Size} bytes, extracted {ms.Length} bytes.");
             }
             return ms.ToArray();
         }

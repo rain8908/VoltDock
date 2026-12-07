@@ -139,9 +139,9 @@ namespace VoltDock.Services
                 File.WriteAllText(tmp, json);
                 File.Move(tmp, _historyFilePath, overwrite: true);
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore disk errors
+                DiagnosticsLog.Add($"[BatteryHistoryStore.Save] {ex.GetType().Name}: {ex.Message}");
             }
         }
 

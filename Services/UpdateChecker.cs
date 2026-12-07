@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
 using System.Threading;
@@ -23,6 +25,9 @@ namespace VoltDock.Services
         public string? ReleaseUrl { get; }
         public string? Highlights { get; }
         public string? ErrorMessage { get; }
+        public string? ETag { get; }
+        public bool IsRateLimited { get; }
+        public bool FromNotModified { get; }
 
         public UpdateCheckResult(
             UpdateCheckStatus status,
@@ -30,7 +35,10 @@ namespace VoltDock.Services
             string? latestTag = null,
             string? releaseUrl = null,
             string? highlights = null,
-            string? errorMessage = null)
+            string? errorMessage = null,
+            string? etag = null,
+            bool isRateLimited = false,
+            bool fromNotModified = false)
         {
             Status = status;
             CurrentVersion = currentVersion;
@@ -38,6 +46,9 @@ namespace VoltDock.Services
             ReleaseUrl = releaseUrl;
             Highlights = highlights;
             ErrorMessage = errorMessage;
+            ETag = etag;
+            IsRateLimited = isRateLimited;
+            FromNotModified = fromNotModified;
         }
     }
 
@@ -69,12 +80,40 @@ namespace VoltDock.Services
             return "2.3.0";
         }
 
-        public static async Task<UpdateCheckResult> CheckLatestAsync(CancellationToken ct = default)
+        public static async Task<UpdateCheckResult> CheckLatestAsync(string? cachedEtag = null, CancellationToken ct = default)
         {
             string current = GetCurrentVersionString();
             try
             {
-                using HttpResponseMessage resp = await SharedClient.GetAsync(RepoLatestReleaseApi, ct).ConfigureAwait(false);
+                using var req = new HttpRequestMessage(HttpMethod.Get, RepoLatestReleaseApi);
+                if (!string.IsNullOrWhiteSpace(cachedEtag) && EntityTagHeaderValue.TryParse(cachedEtag.Trim(), out EntityTagHeaderValue? etagHeader))
+                {
+                    req.Headers.IfNoneMatch.Add(etagHeader);
+                }
+
+                using HttpResponseMessage resp = await SharedClient.SendAsync(req, ct).ConfigureAwait(false);
+                string? responseEtag = resp.Headers.ETag?.ToString();
+
+                if (resp.StatusCode == HttpStatusCode.NotModified)
+                {
+                    return new UpdateCheckResult(
+                        UpdateCheckStatus.UpToDate,
+                        current,
+                        etag: responseEtag ?? cachedEtag,
+                        fromNotModified: true);
+                }
+
+                if (resp.StatusCode == HttpStatusCode.Forbidden || (int)resp.StatusCode == 429)
+                {
+                    bool rateLimited = (int)resp.StatusCode == 429
+                        || (resp.Headers.TryGetValues("X-RateLimit-Remaining", out var rem) && string.Equals(string.Join("", rem).Trim(), "0", StringComparison.Ordinal));
+                    return new UpdateCheckResult(
+                        UpdateCheckStatus.Failed,
+                        current,
+                        errorMessage: rateLimited ? "GitHub API rate limit reached (HTTP 403/429)" : $"HTTP {(int)resp.StatusCode}",
+                        isRateLimited: rateLimited);
+                }
+
                 if (!resp.IsSuccessStatusCode)
                 {
                     return new UpdateCheckResult(UpdateCheckStatus.Failed, current, errorMessage: $"HTTP {(int)resp.StatusCode}");
@@ -100,10 +139,11 @@ namespace VoltDock.Services
                         current,
                         latestTag: tag,
                         releaseUrl: string.IsNullOrWhiteSpace(url) ? RepoReleasesPage : url,
-                        highlights: ExtractReleaseHighlights(body));
+                        highlights: ExtractReleaseHighlights(body),
+                        etag: responseEtag);
                 }
 
-                return new UpdateCheckResult(UpdateCheckStatus.UpToDate, current, latestTag: tag, releaseUrl: url);
+                return new UpdateCheckResult(UpdateCheckStatus.UpToDate, current, latestTag: tag, releaseUrl: url, etag: responseEtag);
             }
             catch (Exception ex)
             {

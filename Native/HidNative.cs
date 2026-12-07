@@ -58,6 +58,8 @@ namespace VoltDock.Native
             [FieldOffset(44)] internal int LogicalMax;
         }
 
+        internal static int HidpValueCapsSize => Marshal.SizeOf<HidpValueCaps>();
+
         private const int HidpStatusSuccess = 0x00110000;
         private const int HidpInput = 0;
         private const int HidpOutput = 1;

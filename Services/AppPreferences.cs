@@ -93,6 +93,9 @@ namespace VoltDock.Services
         // Updates
         public bool AutoCheckUpdates { get; private set; } = true;
         public DateTime? LastUpdateCheckUtc { get; private set; }
+        public string? LastUpdateEtag { get; private set; }
+        public DateTime? UpdateBackoffUntilUtc { get; private set; }
+        public string? LastSaveError { get; private set; }
 
         // Per-device customization & offline persistence
         public List<string> PinnedDeviceIds { get; private set; } = new();
@@ -102,6 +105,9 @@ namespace VoltDock.Services
 
         public static string DefaultDataDirectory =>
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "VoltDock");
+
+        public static string DefaultLogsDirectory =>
+            Path.Combine(DefaultDataDirectory, "logs");
 
         public static bool IsLightTaskbar()
         {
@@ -183,6 +189,8 @@ namespace VoltDock.Services
 
             public bool AutoCheckUpdates { get; set; } = true;
             public DateTime? LastUpdateCheckUtc { get; set; }
+            public string? LastUpdateEtag { get; set; }
+            public DateTime? UpdateBackoffUntilUtc { get; set; }
 
             public List<string>? PinnedDeviceIds { get; set; }
             public List<string>? DeviceOrder { get; set; }
@@ -241,6 +249,8 @@ namespace VoltDock.Services
 
                 AutoCheckUpdates = dto.AutoCheckUpdates;
                 LastUpdateCheckUtc = dto.LastUpdateCheckUtc;
+                LastUpdateEtag = string.IsNullOrWhiteSpace(dto.LastUpdateEtag) ? null : dto.LastUpdateEtag.Trim();
+                UpdateBackoffUntilUtc = dto.UpdateBackoffUntilUtc;
 
                 PinnedDeviceIds = (dto.PinnedDeviceIds ?? new List<string>())
                     .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -351,18 +361,25 @@ namespace VoltDock.Services
                 using RegistryKey? runKey = Registry.CurrentUser.OpenSubKey(RunSubKey);
                 string? current = runKey?.GetValue(RunValueName) as string;
                 LaunchAtLogin = !string.IsNullOrWhiteSpace(current);
-                if (LaunchAtLogin && !string.Equals(current?.Trim('"'), Application.ExecutablePath, StringComparison.OrdinalIgnoreCase))
+                if (LaunchAtLogin)
                 {
-                    string? existingFile = Path.GetFileName(current?.Trim('"'));
-                    if (string.Equals(existingFile, Path.GetFileName(Application.ExecutablePath), StringComparison.OrdinalIgnoreCase))
+                    string existingPath = (current ?? string.Empty).Trim().Trim('"');
+                    if (!string.Equals(existingPath, Application.ExecutablePath, StringComparison.OrdinalIgnoreCase))
                     {
-                        SetLaunchAtLogin(true);
+                        string? existingFile = Path.GetFileName(existingPath);
+                        // Only auto-repair the Run path when the previously registered executable no longer exists on disk
+                        // (e.g. user moved a portable copy). Never silently hijack a valid installed copy's startup entry.
+                        if (!File.Exists(existingPath)
+                            && string.Equals(existingFile, Path.GetFileName(Application.ExecutablePath), StringComparison.OrdinalIgnoreCase))
+                        {
+                            SetLaunchAtLogin(true);
+                        }
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore registry read failures
+                DiagnosticsLog.Add($"[AppPreferences.LoadLaunchAtLoginState] {ex.Message}");
             }
         }
 
@@ -400,6 +417,8 @@ namespace VoltDock.Services
                     FloatingTopDip = FloatingTopDip,
                     AutoCheckUpdates = AutoCheckUpdates,
                     LastUpdateCheckUtc = LastUpdateCheckUtc,
+                    LastUpdateEtag = LastUpdateEtag,
+                    UpdateBackoffUntilUtc = UpdateBackoffUntilUtc,
                     PinnedDeviceIds = PinnedDeviceIds,
                     DeviceOrder = DeviceOrder,
                     DeviceOverrides = DeviceOverrides,
@@ -410,10 +429,12 @@ namespace VoltDock.Services
                 string tmp = _settingsFilePath + ".tmp";
                 File.WriteAllText(tmp, json);
                 File.Move(tmp, _settingsFilePath, overwrite: true);
+                LastSaveError = null;
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore write failures
+                LastSaveError = ex.Message;
+                DiagnosticsLog.Add($"[AppPreferences.SaveToJson] {ex.GetType().Name}: {ex.Message}");
             }
         }
 
@@ -495,9 +516,20 @@ namespace VoltDock.Services
             SaveToJson();
         }
 
-        public void MarkUpdateCheckedUtc(DateTime utcNow)
+        public void MarkUpdateCheckedUtc(DateTime utcNow, string? etag = null, DateTime? backoffUntilUtc = null)
         {
             LastUpdateCheckUtc = utcNow;
+            if (!string.IsNullOrWhiteSpace(etag))
+            {
+                LastUpdateEtag = etag.Trim();
+            }
+            UpdateBackoffUntilUtc = backoffUntilUtc;
+            SaveToJson();
+        }
+
+        public void SetUpdateBackoffUntilUtc(DateTime backoffUntilUtc)
+        {
+            UpdateBackoffUntilUtc = backoffUntilUtc;
             SaveToJson();
         }
 

@@ -81,6 +81,7 @@ namespace VoltDock.UI
         private int _scrollRestoreGeneration;
         private bool _refreshing;
         private DateTime? _lastRefresh;
+        private string? _lastScanError;
         private string _dockStatus = string.Empty;
         private bool _userDragged;
 
@@ -242,10 +243,11 @@ namespace VoltDock.UI
             }
         }
 
-        public void SetRefreshState(bool refreshing, DateTime? lastRefresh)
+        public void SetRefreshState(bool refreshing, DateTime? lastRefresh, string? scanError = null)
         {
             _refreshing = refreshing;
             _lastRefresh = lastRefresh;
+            _lastScanError = scanError;
             if (IsVisible)
             {
                 if (_activeTab == NavTab.Devices || _activeTab == NavTab.Trends)
@@ -633,8 +635,37 @@ namespace VoltDock.UI
 
             var root = new StackPanel { Orientation = Orientation.Vertical, Margin = new Thickness(0, 0, 4, 10) };
 
+            if (!string.IsNullOrWhiteSpace(_lastScanError) && devices.Length > 0)
+            {
+                var errBanner = new DockPanel { LastChildFill = true };
+                Button retryBtn = VectorVisuals.CreatePillButton("↻ " + Localizer.T("app.refresh_now"), pal, false, _cb.OnRefresh, 11, new Thickness(10, 4, 10, 4));
+                DockPanel.SetDock(retryBtn, Dock.Right);
+                errBanner.Children.Add(retryBtn);
+                errBanner.Children.Add(new TextBlock
+                {
+                    Text = $"{Localizer.T("dev.scan_error_title")}: {_lastScanError}",
+                    FontFamily = pal.UiFont,
+                    FontSize = 11.5,
+                    Foreground = ThemePalette.Solid("#F59E0B"),
+                    TextWrapping = TextWrapping.Wrap,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 10, 0)
+                });
+                root.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(10),
+                    Background = pal.CardBackground,
+                    BorderBrush = ThemePalette.Solid("#55F59E0B"),
+                    BorderThickness = new Thickness(1),
+                    Padding = new Thickness(12, 8, 12, 8),
+                    Margin = new Thickness(0, 2, 4, 10),
+                    Child = errBanner
+                });
+            }
+
             if (devices.Length == 0)
             {
+                bool hasScanErr = !string.IsNullOrWhiteSpace(_lastScanError);
                 var emptyStack = new StackPanel
                 {
                     Orientation = Orientation.Vertical,
@@ -643,16 +674,16 @@ namespace VoltDock.UI
                 };
                 emptyStack.Children.Add(new TextBlock
                 {
-                    Text = Localizer.T("dev.empty_title"),
+                    Text = hasScanErr ? Localizer.T("dev.scan_error_title") : Localizer.T("dev.empty_title"),
                     FontFamily = pal.UiFont,
                     FontSize = 14,
                     FontWeight = FontWeights.SemiBold,
-                    Foreground = pal.TextPrimary,
+                    Foreground = hasScanErr ? ThemePalette.Solid("#F59E0B") : pal.TextPrimary,
                     HorizontalAlignment = HorizontalAlignment.Center
                 });
                 emptyStack.Children.Add(new TextBlock
                 {
-                    Text = Localizer.T("dev.empty_desc"),
+                    Text = hasScanErr ? _lastScanError! : Localizer.T("dev.empty_desc"),
                     FontFamily = pal.UiFont,
                     FontSize = 12,
                     Foreground = pal.TextMuted,

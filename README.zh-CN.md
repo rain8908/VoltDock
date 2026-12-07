@@ -123,10 +123,10 @@
 
 前往 [Releases 页面](https://github.com/rain8908/VoltDock/releases/latest) 按需下载（文件名自动携带版本号 `vX.Y.Z` 并附 `SHA256SUMS.txt`）：
 
-- **`VoltDock-v2.3.3-win-x64-setup.exe`**（约 95.5 MB，**推荐**）：统一自研现代 WPF 一键安装/卸载器（无边框圆角 Obsidian/Studio 双主题自适应、4 语界面、自动读取并预填老版本路径、平滑迁移旧安装、内置 MiSans 字体，并在自定义选项中支持自由切换 **AppDir 极速目录 (`app\`) / 单文件纯净 (1 文件)**）。
-- **`VoltDock-v2.3.3-win-x64.msi`**（约 76.8 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
-- **`VoltDock-v2.3.3-win-x64-portable.exe`**（约 15.9 MB）：轻量便携单文件版（内置 MiSans 字体），需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
-- **`VoltDock-v2.3.3-win-x64-standalone.exe`**（约 82.6 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时与 MiSans 字体，双击即用。
+- **`VoltDock-v2.3.4-win-x64-setup.exe`**（约 95.5 MB，**推荐**）：统一自研现代 WPF 一键安装/卸载器（无边框圆角 Obsidian/Studio 双主题自适应、4 语界面、自动读取并预填老版本路径、平滑迁移旧安装、内置 MiSans 字体，并在自定义选项中支持自由切换 **AppDir 极速目录 (`app\`) / 单文件纯净 (1 文件)**）。
+- **`VoltDock-v2.3.4-win-x64.msi`**（约 76.8 MB）：原生 64 位 Windows Installer `.msi` 安装包（WiX 5，免 UAC 单文件安装目录，支持 `msiexec /i ... /qn` 企业静默部署与标准升级卸载）。
+- **`VoltDock-v2.3.4-win-x64-portable.exe`**（约 15.9 MB）：轻量便携单文件版（内置 MiSans 字体），需系统已安装 [.NET 10 / 11 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)。
+- **`VoltDock-v2.3.4-win-x64-standalone.exe`**（约 82.6 MB）：免安装独立单文件版，内置完整 `.NET 10` 运行时与 MiSans 字体，双击即用。
 
 ### 常用命令行参数
 
@@ -162,7 +162,7 @@ dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o dist/installer-payload --nologo
 ./scripts/build-appdir-overlay.ps1 -SingleFileExe dist/standalone/VoltDock.exe -AppDir dist/installer-payload -OutputZip dist/appdir-overlay/appdir-overlay.zip
 dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true -p:AppDirOverlayZip=dist/appdir-overlay/appdir-overlay.zip -o dist/setup-unified --nologo
-wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.3.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.3-win-x64.msi
+wix build -arch x64 -ext WixToolset.UI.wixext -ext WixToolset.Util.wixext -d ProductVersion=2.3.4.0 -d SourceExe=dist\standalone\VoltDock.exe installer\VoltDock.wxs -o dist\VoltDock-v2.3.4-win-x64.msi
 ```
 
 ---

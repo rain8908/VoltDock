@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Win32;
@@ -59,7 +62,9 @@ namespace VoltDock.Services
         public bool Success { get; init; }
         public string InstalledExePath { get; init; } = string.Empty;
         public string? ErrorMessage { get; init; }
+        public string? WarningMessage { get; init; }
         public bool NeedsSelfDeleteOnExit { get; init; }
+        public bool DeferredUninstallRegRemoval { get; init; }
         public string? SelfDeleteExePath { get; init; }
         public string? SelfDeleteAppSubDir { get; init; }
         public string? SelfDeleteDirPath { get; init; }
@@ -77,7 +82,23 @@ namespace VoltDock.Services
         private const string LegacyPrefsSubKey = @"Software\VoltDock";
         public const string TargetExeName = "VoltDock.exe";
 
-        public static SetupLaunchMode DetectLaunchMode(string[] args, string? processPath)
+        private const uint MoveFileDelayUntilReboot = 0x00000004;
+        private static readonly SemaphoreSlim OperationGate = new(1, 1);
+        private static readonly string[] DevAdjacentWhitelist =
+        {
+            "VoltDock.dll",
+            "VoltDock.deps.json",
+            "VoltDock.runtimeconfig.json",
+            "VoltDock.pdb"
+        };
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        private static extern bool MoveFileExW(string lpExistingFileName, string? lpNewFileName, uint dwFlags);
+
+        public static SetupLaunchMode DetectLaunchMode(
+            string[] args,
+            string? processPath,
+            Func<string?, bool>? hasEmbeddedOverlayProbe = null)
         {
             if (args.Any(a => string.Equals(a, "--uninstall", StringComparison.OrdinalIgnoreCase)))
             {
@@ -90,20 +111,107 @@ namespace VoltDock.Services
                 return SetupLaunchMode.Install;
             }
 
+            if (args.Any(a => string.Equals(a, "--portable", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(a, "--no-install", StringComparison.OrdinalIgnoreCase)))
+            {
+                return SetupLaunchMode.NormalApp;
+            }
+
             if (!string.IsNullOrWhiteSpace(processPath))
             {
+                string fileName = Path.GetFileName(processPath);
                 string stem = Path.GetFileNameWithoutExtension(processPath);
-                if (!stem.Contains("portable", StringComparison.OrdinalIgnoreCase)
-                    && !stem.Contains("standalone", StringComparison.OrdinalIgnoreCase)
-                    && (stem.Contains("setup", StringComparison.OrdinalIgnoreCase)
-                        || stem.Contains("installer", StringComparison.OrdinalIgnoreCase)
-                        || stem.Contains("安装", StringComparison.Ordinal)))
+                if (stem.Contains("portable", StringComparison.OrdinalIgnoreCase)
+                    || stem.Contains("standalone", StringComparison.OrdinalIgnoreCase))
+                {
+                    return SetupLaunchMode.NormalApp;
+                }
+
+                if (stem.Contains("setup", StringComparison.OrdinalIgnoreCase)
+                    || stem.Contains("installer", StringComparison.OrdinalIgnoreCase)
+                    || stem.Contains("安装", StringComparison.Ordinal))
                 {
                     return SetupLaunchMode.Install;
+                }
+
+                // Content-based fallback for renamed installer downloads (e.g. "VoltDock (1).exe").
+                // Never trigger on installed "VoltDock.exe" so Single-File deployments always launch the app.
+                if (!string.Equals(fileName, TargetExeName, StringComparison.OrdinalIgnoreCase))
+                {
+                    bool hasOverlay = hasEmbeddedOverlayProbe != null
+                        ? hasEmbeddedOverlayProbe(processPath)
+                        : SingleFileBundleExtractor.HasEmbeddedAppDirOverlay(processPath);
+                    if (hasOverlay)
+                    {
+                        return SetupLaunchMode.Install;
+                    }
                 }
             }
 
             return SetupLaunchMode.NormalApp;
+        }
+
+        public static bool ValidateInstallDir(string? rawDir, out string? errorKey)
+        {
+            errorKey = null;
+            if (string.IsNullOrWhiteSpace(rawDir))
+            {
+                errorKey = "setup.err_invalid_dir";
+                return false;
+            }
+
+            string trimmed = rawDir.Trim();
+            char[] invalidChars = Path.GetInvalidPathChars();
+            for (int i = 0; i < trimmed.Length; i++)
+            {
+                char c = trimmed[i];
+                if (Array.IndexOf(invalidChars, c) >= 0 || c == '*' || c == '?' || c == '<' || c == '>' || c == '|' || c == '"')
+                {
+                    errorKey = "setup.err_dir_invalid_chars";
+                    return false;
+                }
+            }
+
+            if (!Path.IsPathFullyQualified(trimmed))
+            {
+                errorKey = "setup.err_dir_not_rooted";
+                return false;
+            }
+
+            string full;
+            try
+            {
+                full = Path.GetFullPath(trimmed).TrimEnd('\\', '/');
+            }
+            catch
+            {
+                errorKey = "setup.err_dir_invalid_chars";
+                return false;
+            }
+
+            string? root = Path.GetPathRoot(full)?.TrimEnd('\\', '/');
+            if (string.IsNullOrWhiteSpace(full) || string.Equals(full, root, StringComparison.OrdinalIgnoreCase))
+            {
+                errorKey = "setup.err_dir_root";
+                return false;
+            }
+
+            string winDir = Environment.GetFolderPath(Environment.SpecialFolder.Windows).TrimEnd('\\', '/');
+            if (!string.IsNullOrWhiteSpace(winDir)
+                && (string.Equals(full, winDir, StringComparison.OrdinalIgnoreCase)
+                    || full.StartsWith(winDir + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)))
+            {
+                errorKey = "setup.err_dir_system";
+                return false;
+            }
+
+            if (File.Exists(full))
+            {
+                errorKey = "setup.err_dir_is_file";
+                return false;
+            }
+
+            return true;
         }
 
         public static string GetDefaultInstallDir()
@@ -643,13 +751,23 @@ namespace VoltDock.Services
         public static string ResolveInstalledDirForUninstall(string? processPath)
         {
             ExistingInstallationInfo? existing = DetectExistingInstallation();
-            if (existing != null && !string.IsNullOrWhiteSpace(existing.InstallDir))
+            if (existing != null && !string.IsNullOrWhiteSpace(existing.InstallDir) && Directory.Exists(existing.InstallDir))
             {
                 return existing.InstallDir;
             }
 
             string normalized = NormalizeLegacyInstallDir(processPath);
-            return string.IsNullOrWhiteSpace(normalized) ? GetDefaultInstallDir() : normalized;
+            if (!string.IsNullOrWhiteSpace(normalized) && Directory.Exists(normalized))
+            {
+                return normalized;
+            }
+
+            if (existing != null && !string.IsNullOrWhiteSpace(existing.InstallDir))
+            {
+                return existing.InstallDir;
+            }
+
+            return !string.IsNullOrWhiteSpace(normalized) ? normalized : GetDefaultInstallDir();
         }
 
         public static InstallLayout DetectDefaultInstallLayout(string? processPath)
@@ -659,18 +777,26 @@ namespace VoltDock.Services
                 : InstallLayout.SingleFile;
         }
 
-        public static Task<InstallerResult> InstallAsync(
+        public static async Task<InstallerResult> InstallAsync(
             InstallOptions options,
             Action<int, string>? onProgress = null)
         {
-            return Task.Run(() => InstallCore(
-                options,
-                sourceExeOverride: null,
-                desktopDirOverride: null,
-                startMenuDirOverride: null,
-                writeRegistry: true,
-                stopOtherProcesses: true,
-                onProgress));
+            await OperationGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await Task.Run(() => InstallCore(
+                    options,
+                    sourceExeOverride: null,
+                    desktopDirOverride: null,
+                    startMenuDirOverride: null,
+                    writeRegistry: true,
+                    stopOtherProcesses: true,
+                    onProgress)).ConfigureAwait(false);
+            }
+            finally
+            {
+                OperationGate.Release();
+            }
         }
 
         internal static InstallerResult InstallCore(
@@ -682,14 +808,15 @@ namespace VoltDock.Services
             bool stopOtherProcesses,
             Action<int, string>? onProgress)
         {
+            string targetDir = string.Empty;
             try
             {
-                if (string.IsNullOrWhiteSpace(options.InstallDir))
+                if (!ValidateInstallDir(options.InstallDir, out string? dirErrKey))
                 {
-                    return new InstallerResult { Success = false, ErrorMessage = Localizer.T("setup.err_invalid_dir") };
+                    return new InstallerResult { Success = false, ErrorMessage = Localizer.T(dirErrKey ?? "setup.err_invalid_dir") };
                 }
 
-                string targetDir = Path.GetFullPath(options.InstallDir.Trim()).TrimEnd('\\');
+                targetDir = Path.GetFullPath(options.InstallDir.Trim()).TrimEnd('\\');
                 string? sourceExe = sourceExeOverride ?? Environment.ProcessPath;
                 if (string.IsNullOrWhiteSpace(sourceExe) || !File.Exists(sourceExe))
                 {
@@ -719,7 +846,15 @@ namespace VoltDock.Services
                         onProgress?.Invoke(26, Localizer.T("setup.step_migrate_old"));
                         foreach (ExistingInstallationInfo legacy in legacyInstalls)
                         {
-                            MigrateLegacyInstallation(legacy);
+                            MigrationOutcome mig = MigrateLegacyInstallation(legacy);
+                            if (mig.UserCancelledUac)
+                            {
+                                return new InstallerResult
+                                {
+                                    Success = false,
+                                    ErrorMessage = Localizer.T("setup.err_uac_cancelled")
+                                };
+                            }
                         }
                     }
                 }
@@ -729,7 +864,53 @@ namespace VoltDock.Services
 
                 if (useAppDir)
                 {
-                    // Clean up prior root single-file/flat files if user switched from SingleFile or flat Inno -> AppDir
+                    // Transactional stage-then-swap: extract into app.new FIRST so any failure keeps existing install intact.
+                    string stageDir = Path.Combine(targetDir, "app.new");
+                    string backupDir = Path.Combine(targetDir, "app.old");
+                    TryDeleteDirectoryRecursive(stageDir);
+                    TryDeleteDirectoryRecursive(backupDir);
+
+                    bool movedOld = false;
+                    bool swappedNew = false;
+                    try
+                    {
+                        SingleFileBundleExtractor.ExtractToAppDir(sourceExe, stageDir, pct =>
+                        {
+                            int mapped = 35 + (int)Math.Round(pct * 0.40);
+                            onProgress?.Invoke(mapped, Localizer.Tf("setup.step_extract_appdir_pct", pct));
+                        });
+
+                        string stagedExe = Path.Combine(stageDir, TargetExeName);
+                        if (!File.Exists(stagedExe) || new FileInfo(stagedExe).Length <= 0)
+                        {
+                            throw new InvalidDataException("Extracted AppDir payload is missing VoltDock.exe.");
+                        }
+
+                        if (Directory.Exists(appSubDir))
+                        {
+                            MoveDirectoryWithRetry(appSubDir, backupDir);
+                            movedOld = true;
+                        }
+
+                        MoveDirectoryWithRetry(stageDir, appSubDir);
+                        swappedNew = true;
+                    }
+                    catch
+                    {
+                        if (swappedNew && !Directory.Exists(stageDir) && Directory.Exists(appSubDir))
+                        {
+                            TryDeleteDirectoryRecursive(appSubDir);
+                        }
+                        if (movedOld && !Directory.Exists(appSubDir) && Directory.Exists(backupDir))
+                        {
+                            try { MoveDirectoryWithRetry(backupDir, appSubDir); } catch { }
+                        }
+                        TryDeleteDirectoryRecursive(stageDir);
+                        throw;
+                    }
+
+                    // Only delete backup & prior root single-file/flat files AFTER the new app\ is live
+                    TryDeleteDirectoryRecursive(backupDir);
                     string oldRootExe = Path.Combine(targetDir, TargetExeName);
                     if (!string.Equals(Path.GetFullPath(sourceExe), Path.GetFullPath(oldRootExe), StringComparison.OrdinalIgnoreCase))
                     {
@@ -738,14 +919,6 @@ namespace VoltDock.Services
                         TryDeleteFile(Path.Combine(targetDir, "VoltDock.deps.json"));
                         TryDeleteFile(Path.Combine(targetDir, "VoltDock.runtimeconfig.json"));
                     }
-
-                    // Extract fresh app\ subfolder directly from our own .NET 10 single-file bundle + host/CLR overlay
-                    TryDeleteDirectoryRecursive(appSubDir);
-                    SingleFileBundleExtractor.ExtractToAppDir(sourceExe, appSubDir, pct =>
-                    {
-                        int mapped = 35 + (int)Math.Round(pct * 0.40);
-                        onProgress?.Invoke(mapped, Localizer.Tf("setup.step_extract_appdir_pct", pct));
-                    });
 
                     // Clean root shortcut pointing to app\VoltDock.exe
                     ShellLinkHelper.CreateShortcut(
@@ -757,32 +930,78 @@ namespace VoltDock.Services
                 }
                 else
                 {
-                    // Clean up prior app\ subfolder & root shortcut if user switched from AppDir -> SingleFile
-                    TryDeleteFile(rootShortcutLnk);
-                    TryDeleteDirectoryRecursive(appSubDir);
-
                     bool sameFile = string.Equals(Path.GetFullPath(sourceExe), Path.GetFullPath(targetExe), StringComparison.OrdinalIgnoreCase);
-                    if (!sameFile)
-                    {
-                        CopyBinaryWithRetry(sourceExe, targetExe);
+                    string stagedExe = Path.Combine(targetDir, TargetExeName + ".new");
+                    string backupExe = Path.Combine(targetDir, TargetExeName + ".bak");
+                    string backupAppDir = Path.Combine(targetDir, "app.old");
+                    TryDeleteFile(stagedExe);
+                    TryDeleteFile(backupExe);
+                    TryDeleteDirectoryRecursive(backupAppDir);
 
-                        // If running from a non-single-file development build, also mirror adjacent runtime files
-                        string sourceDir = Path.GetDirectoryName(sourceExe) ?? string.Empty;
-                        string depsFile = Path.Combine(sourceDir, "VoltDock.deps.json");
-                        if (File.Exists(depsFile))
+                    bool movedOldExe = false;
+                    bool movedOldApp = false;
+                    try
+                    {
+                        if (!sameFile)
                         {
-                            foreach (string srcFile in Directory.EnumerateFiles(sourceDir))
+                            CopyBinaryWithRetry(sourceExe, stagedExe);
+                            if (!File.Exists(stagedExe) || new FileInfo(stagedExe).Length <= 0)
                             {
-                                string fileName = Path.GetFileName(srcFile);
-                                if (string.Equals(fileName, Path.GetFileName(sourceExe), StringComparison.OrdinalIgnoreCase))
+                                throw new IOException("Staged VoltDock executable is empty.");
+                            }
+
+                            if (File.Exists(targetExe))
+                            {
+                                MoveFileWithRetry(targetExe, backupExe);
+                                movedOldExe = true;
+                            }
+
+                            MoveFileWithRetry(stagedExe, targetExe);
+
+                            // If running from a non-single-file development build, mirror ONLY explicit whitelisted runtime files
+                            string sourceDir = Path.GetDirectoryName(sourceExe) ?? string.Empty;
+                            if (File.Exists(Path.Combine(sourceDir, "VoltDock.deps.json")))
+                            {
+                                foreach (string fileName in DevAdjacentWhitelist)
                                 {
-                                    continue;
+                                    string srcFile = Path.Combine(sourceDir, fileName);
+                                    if (File.Exists(srcFile))
+                                    {
+                                        CopyBinaryWithRetry(srcFile, Path.Combine(targetDir, fileName));
+                                    }
                                 }
-                                string destFile = Path.Combine(targetDir, fileName);
-                                File.Copy(srcFile, destFile, overwrite: true);
                             }
                         }
+
+                        if (Directory.Exists(appSubDir))
+                        {
+                            MoveDirectoryWithRetry(appSubDir, backupAppDir);
+                            movedOldApp = true;
+                        }
                     }
+                    catch
+                    {
+                        TryDeleteFile(stagedExe);
+                        if (movedOldExe && File.Exists(backupExe))
+                        {
+                            try
+                            {
+                                TryDeleteFile(targetExe);
+                                MoveFileWithRetry(backupExe, targetExe);
+                            }
+                            catch { }
+                        }
+                        if (movedOldApp && !Directory.Exists(appSubDir) && Directory.Exists(backupAppDir))
+                        {
+                            try { MoveDirectoryWithRetry(backupAppDir, appSubDir); } catch { }
+                        }
+                        throw;
+                    }
+
+                    // Clean backups & prior AppDir shortcut only after Single-File binary is live
+                    TryDeleteFile(backupExe);
+                    TryDeleteFile(rootShortcutLnk);
+                    TryDeleteDirectoryRecursive(backupAppDir);
                 }
 
                 onProgress?.Invoke(78, Localizer.T("setup.step_shortcuts"));
@@ -868,28 +1087,61 @@ namespace VoltDock.Services
             }
             catch (Exception ex)
             {
+                DiagnosticsLog.Add($"[InstallerEngine.InstallCore] {ex.GetType().Name}: {ex.Message}");
                 return new InstallerResult
                 {
                     Success = false,
-                    ErrorMessage = ex.Message
+                    ErrorMessage = FormatActionableInstallError(ex, targetDir)
                 };
             }
         }
 
-        public static Task<InstallerResult> UninstallAsync(
+        private static string FormatActionableInstallError(Exception ex, string targetDir)
+        {
+            if (ex is UnauthorizedAccessException)
+            {
+                return Localizer.Tf("setup.err_access_denied_fmt", targetDir);
+            }
+
+            if (ex is InvalidDataException)
+            {
+                return Localizer.Tf("setup.err_corrupt_bundle_fmt", ex.Message);
+            }
+
+            if (ex is IOException ioEx)
+            {
+                int hr = ioEx.HResult & 0xFFFF;
+                if (hr == 0x0070 || hr == 0x0027) // ERROR_DISK_FULL / ERROR_HANDLE_DISK_FULL
+                {
+                    return Localizer.Tf("setup.err_disk_full_fmt", targetDir);
+                }
+            }
+
+            return ex.Message;
+        }
+
+        public static async Task<InstallerResult> UninstallAsync(
             string installDir,
             bool purgeUserData,
             Action<int, string>? onProgress = null)
         {
-            return Task.Run(() => UninstallCore(
-                installDir,
-                purgeUserData,
-                desktopDirOverride: null,
-                startMenuDirOverride: null,
-                dataDirOverride: null,
-                touchRegistry: true,
-                stopOtherProcesses: true,
-                onProgress));
+            await OperationGate.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                return await Task.Run(() => UninstallCore(
+                    installDir,
+                    purgeUserData,
+                    desktopDirOverride: null,
+                    startMenuDirOverride: null,
+                    dataDirOverride: null,
+                    touchRegistry: true,
+                    stopOtherProcesses: true,
+                    onProgress)).ConfigureAwait(false);
+            }
+            finally
+            {
+                OperationGate.Release();
+            }
         }
 
         internal static InstallerResult UninstallCore(
@@ -905,6 +1157,7 @@ namespace VoltDock.Services
             try
             {
                 string targetDir = Path.GetFullPath(installDir.Trim()).TrimEnd('\\');
+                bool dirExisted = Directory.Exists(targetDir);
                 string rootExe = Path.Combine(targetDir, TargetExeName);
                 string appSubDir = Path.Combine(targetDir, "app");
                 string appExe = Path.Combine(appSubDir, TargetExeName);
@@ -935,9 +1188,9 @@ namespace VoltDock.Services
                             if (key.GetValue("StartMenuShortcutPath") is string s && !string.IsNullOrWhiteSpace(s)) shortcutPaths.Add(s);
                         }
                     }
-                    catch
+                    catch (Exception ex)
                     {
-                        // Ignore registry read failures
+                        DiagnosticsLog.Add($"[UninstallCore] Read uninstall shortcuts failed: {ex.Message}");
                     }
                 }
 
@@ -946,26 +1199,9 @@ namespace VoltDock.Services
                     TryDeleteFile(lnk);
                 }
 
-                onProgress?.Invoke(65, Localizer.T("setup.step_remove_reg"));
-                if (touchRegistry)
-                {
-                    try
-                    {
-                        using RegistryKey? runKey = Registry.CurrentUser.OpenSubKey(RunSubKey, writable: true);
-                        runKey?.DeleteValue(RunValueName, throwOnMissingValue: false);
-                    }
-                    catch { }
-
-                    try
-                    {
-                        Registry.CurrentUser.DeleteSubKeyTree(UninstallSubKey, throwOnMissingSubKey: false);
-                    }
-                    catch { }
-                }
-
                 if (purgeUserData)
                 {
-                    onProgress?.Invoke(80, Localizer.T("setup.step_remove_data"));
+                    onProgress?.Invoke(65, Localizer.T("setup.step_remove_data"));
                     string dataDir = dataDirOverride ?? AppPreferences.DefaultDataDirectory;
                     TryDeleteDirectoryRecursive(dataDir);
                     if (touchRegistry)
@@ -974,7 +1210,21 @@ namespace VoltDock.Services
                     }
                 }
 
-                onProgress?.Invoke(92, Localizer.T("setup.step_remove_files"));
+                // Always remove auto-start Run entry so the app will not restart on next sign-in
+                if (touchRegistry)
+                {
+                    try
+                    {
+                        using RegistryKey? runKey = Registry.CurrentUser.OpenSubKey(RunSubKey, writable: true);
+                        runKey?.DeleteValue(RunValueName, throwOnMissingValue: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        DiagnosticsLog.Add($"[UninstallCore] Remove Run value failed: {ex.Message}");
+                    }
+                }
+
+                onProgress?.Invoke(82, Localizer.T("setup.step_remove_files"));
                 string? currentExe = Environment.ProcessPath;
                 bool isSelfRoot = !string.IsNullOrWhiteSpace(currentExe)
                     && string.Equals(Path.GetFullPath(currentExe), Path.GetFullPath(rootExe), StringComparison.OrdinalIgnoreCase);
@@ -985,11 +1235,13 @@ namespace VoltDock.Services
                 {
                     TryDeleteFile(rootExe);
                     onProgress?.Invoke(100, Localizer.T("setup.step_uninstall_done"));
+                    // Defer deleting Uninstall registry key until Program.cs confirms ScheduleSelfDelete succeeded
                     return new InstallerResult
                     {
                         Success = true,
                         InstalledExePath = appExe,
                         NeedsSelfDeleteOnExit = true,
+                        DeferredUninstallRegRemoval = touchRegistry,
                         SelfDeleteExePath = appExe,
                         SelfDeleteAppSubDir = appSubDir,
                         SelfDeleteDirPath = targetDir
@@ -1005,24 +1257,45 @@ namespace VoltDock.Services
                         Success = true,
                         InstalledExePath = rootExe,
                         NeedsSelfDeleteOnExit = true,
+                        DeferredUninstallRegRemoval = touchRegistry,
                         SelfDeleteExePath = rootExe,
                         SelfDeleteDirPath = targetDir
                     };
                 }
 
+                // Non-self uninstall: remove files FIRST, then remove Uninstall registry key only if binaries are gone
                 TryDeleteFile(rootExe);
                 TryDeleteDirectoryRecursive(appSubDir);
                 TryDeleteDirectoryIfEmpty(targetDir);
+
+                bool binariesStillPresent = File.Exists(rootExe) || File.Exists(appExe);
+                if (binariesStillPresent)
+                {
+                    return new InstallerResult
+                    {
+                        Success = false,
+                        InstalledExePath = File.Exists(appExe) ? appExe : rootExe,
+                        ErrorMessage = Localizer.Tf("setup.err_uninstall_locked_fmt", targetDir)
+                    };
+                }
+
+                onProgress?.Invoke(92, Localizer.T("setup.step_remove_reg"));
+                if (touchRegistry)
+                {
+                    RemoveUninstallRegistration();
+                }
 
                 onProgress?.Invoke(100, Localizer.T("setup.step_uninstall_done"));
                 return new InstallerResult
                 {
                     Success = true,
-                    InstalledExePath = File.Exists(appExe) ? appExe : rootExe
+                    InstalledExePath = File.Exists(appExe) ? appExe : rootExe,
+                    WarningMessage = !dirExisted ? Localizer.T("setup.warn_dir_missing") : null
                 };
             }
             catch (Exception ex)
             {
+                DiagnosticsLog.Add($"[InstallerEngine.UninstallCore] {ex.GetType().Name}: {ex.Message}");
                 return new InstallerResult
                 {
                     Success = false,
@@ -1031,36 +1304,134 @@ namespace VoltDock.Services
             }
         }
 
-        public static void ScheduleSelfDelete(string exePath, string installDir, string? appSubDir = null)
+        public static void RemoveUninstallRegistration()
         {
             try
             {
-                string safeExe = exePath.Replace("\"", string.Empty);
-                string safeDir = installDir.TrimEnd('\\').Replace("\"", string.Empty);
-                string cmd;
+                Registry.CurrentUser.DeleteSubKeyTree(UninstallSubKey, throwOnMissingSubKey: false);
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsLog.Add($"[InstallerEngine.RemoveUninstallRegistration] {ex.Message}");
+            }
+        }
+
+        internal static string EscapeBatchQuotedPath(string path)
+        {
+            // Inside double quotes in a .cmd file, &, |, ^, <, > are treated literally by cmd.exe;
+            // only double quotes and '%' variable expansion need sanitization.
+            return path.Replace("\"", string.Empty).Replace("%", "%%");
+        }
+
+        public static bool ScheduleSelfDelete(string exePath, string installDir, string? appSubDir = null)
+        {
+            string? tempScript = null;
+            try
+            {
+                string safeExe = EscapeBatchQuotedPath(exePath);
+                string safeDir = EscapeBatchQuotedPath(installDir.TrimEnd('\\'));
+                var sb = new StringBuilder();
+                sb.AppendLine("@echo off");
+                sb.AppendLine("chcp 65001 >nul");
+
                 if (!string.IsNullOrWhiteSpace(appSubDir))
                 {
-                    string safeApp = appSubDir.TrimEnd('\\').Replace("\"", string.Empty);
-                    // Retry up to 8 seconds until app\VoltDock.exe unlocks, delete app\ subtree, and remove installDir ONLY if empty.
-                    cmd = $"/d /c \"for /L %i in (1,1,8) do (rmdir /s /q \"{safeApp}\" >nul 2>&1 & if not exist \"{safeApp}\" (rmdir \"{safeDir}\" >nul 2>&1 & exit /b 0) & ping -n 2 127.0.0.1 >nul)\"";
+                    string safeApp = EscapeBatchQuotedPath(appSubDir.TrimEnd('\\'));
+                    sb.AppendLine("for /L %%i in (1,1,10) do (");
+                    sb.AppendLine($"  rmdir /s /q \"{safeApp}\" >nul 2>&1");
+                    sb.AppendLine($"  if not exist \"{safeApp}\" (");
+                    sb.AppendLine($"    rmdir \"{safeDir}\" >nul 2>&1");
+                    sb.AppendLine("    goto :done");
+                    sb.AppendLine("  )");
+                    sb.AppendLine("  ping -n 2 127.0.0.1 >nul");
+                    sb.AppendLine(")");
                 }
                 else
                 {
-                    // Retry up to 6 seconds until process exits, delete VoltDock.exe, and remove installDir ONLY if empty (rmdir without /s).
-                    cmd = $"/d /c \"for /L %i in (1,1,6) do (del /f /q \"{safeExe}\" >nul 2>&1 & if not exist \"{safeExe}\" (rmdir \"{safeDir}\" >nul 2>&1 & exit /b 0) & ping -n 2 127.0.0.1 >nul)\"";
+                    sb.AppendLine("for /L %%i in (1,1,8) do (");
+                    sb.AppendLine($"  del /f /q \"{safeExe}\" >nul 2>&1");
+                    sb.AppendLine($"  if not exist \"{safeExe}\" (");
+                    sb.AppendLine($"    rmdir \"{safeDir}\" >nul 2>&1");
+                    sb.AppendLine("    goto :done");
+                    sb.AppendLine("  )");
+                    sb.AppendLine("  ping -n 2 127.0.0.1 >nul");
+                    sb.AppendLine(")");
                 }
-                Process.Start(new ProcessStartInfo
+
+                sb.AppendLine(":done");
+                sb.AppendLine("del /f /q \"%~f0\" >nul 2>&1");
+
+                tempScript = Path.Combine(Path.GetTempPath(), $"VoltDock-cleanup-{Guid.NewGuid():N}.cmd");
+                File.WriteAllText(tempScript, sb.ToString(), new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+                var psi = new ProcessStartInfo
                 {
                     FileName = "cmd.exe",
-                    Arguments = cmd,
                     CreateNoWindow = true,
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
-                });
+                };
+                psi.ArgumentList.Add("/d");
+                psi.ArgumentList.Add("/c");
+                psi.ArgumentList.Add(tempScript);
+
+                Process? proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    proc.Dispose();
+                    return true;
+                }
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore cleanup launch failures
+                DiagnosticsLog.Add($"[ScheduleSelfDelete] cmd launcher failed: {ex.Message}");
+            }
+
+            if (!string.IsNullOrEmpty(tempScript))
+            {
+                TryDeleteFile(tempScript);
+            }
+
+            // Fallback when cmd.exe is blocked by policy/AV: schedule delete-on-reboot via MoveFileExW
+            return TryQueueDeleteOnReboot(exePath, installDir, appSubDir);
+        }
+
+        private static bool TryQueueDeleteOnReboot(string exePath, string installDir, string? appSubDir)
+        {
+            try
+            {
+                bool queuedAny = false;
+                if (!string.IsNullOrWhiteSpace(appSubDir) && Directory.Exists(appSubDir))
+                {
+                    foreach (string file in Directory.EnumerateFiles(appSubDir, "*", SearchOption.AllDirectories))
+                    {
+                        if (MoveFileExW(file, null, MoveFileDelayUntilReboot))
+                        {
+                            queuedAny = true;
+                        }
+                    }
+                    foreach (string sub in Directory.EnumerateDirectories(appSubDir, "*", SearchOption.AllDirectories)
+                        .OrderByDescending(d => d.Length))
+                    {
+                        MoveFileExW(sub, null, MoveFileDelayUntilReboot);
+                    }
+                    MoveFileExW(appSubDir, null, MoveFileDelayUntilReboot);
+                }
+                else if (File.Exists(exePath))
+                {
+                    queuedAny = MoveFileExW(exePath, null, MoveFileDelayUntilReboot);
+                }
+
+                if (queuedAny)
+                {
+                    MoveFileExW(installDir.TrimEnd('\\'), null, MoveFileDelayUntilReboot);
+                }
+                return queuedAny;
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsLog.Add($"[ScheduleSelfDelete] MoveFileExW fallback failed: {ex.Message}");
+                return false;
             }
         }
 
@@ -1094,13 +1465,19 @@ namespace VoltDock.Services
                     UseShellExecute = true
                 });
             }
-            catch
+            catch (Exception ex)
             {
-                // Ignore launch errors
+                DiagnosticsLog.Add($"[LaunchInstalledApp] {ex.Message}");
             }
         }
 
-        private static void MigrateLegacyInstallation(ExistingInstallationInfo existing)
+        private readonly struct MigrationOutcome
+        {
+            public bool Succeeded { get; init; }
+            public bool UserCancelledUac { get; init; }
+        }
+
+        private static MigrationOutcome MigrateLegacyInstallation(ExistingInstallationInfo existing)
         {
             try
             {
@@ -1143,16 +1520,38 @@ namespace VoltDock.Services
                     using Process? proc = Process.Start(psi);
                     proc?.WaitForExit(20000);
                 }
+                return new MigrationOutcome { Succeeded = true };
             }
-            catch
+            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223) // ERROR_CANCELLED (user declined UAC)
             {
-                // Never block new installation if user cancels elevation or legacy uninstaller is already missing
+                DiagnosticsLog.Add($"[MigrateLegacyInstallation] User cancelled elevation for {existing.Kind}");
+                return new MigrationOutcome { Succeeded = false, UserCancelledUac = true };
+            }
+            catch (Exception ex)
+            {
+                DiagnosticsLog.Add($"[MigrateLegacyInstallation] {existing.Kind} migration error: {ex.Message}");
+                return new MigrationOutcome { Succeeded = false };
             }
         }
 
         private static void StopOtherVoltDockProcesses()
         {
             int selfPid = Environment.ProcessId;
+
+            // 1. Prefer graceful shutdown via named event so running VoltDock flushes settings & disposes tray icon cleanly
+            if (InstanceSignal.TrySignalGracefulExit())
+            {
+                for (int i = 0; i < 50; i++)
+                {
+                    if (!HasOtherRunningVoltDockProcess(selfPid))
+                    {
+                        return;
+                    }
+                    Thread.Sleep(100);
+                }
+            }
+
+            // 2. Fallback: polite CloseMainWindow -> Kill only for verified VoltDock processes
             Process[] procs;
             try
             {
@@ -1167,12 +1566,27 @@ namespace VoltDock.Services
             {
                 try
                 {
-                    if (p.Id == selfPid)
+                    if (p.Id == selfPid || p.HasExited)
                     {
                         continue;
                     }
 
-                    if (p.CloseMainWindow() && p.WaitForExit(1800))
+                    // Skip unrelated processes if MainModule is readable and does not end with VoltDock.exe
+                    try
+                    {
+                        string? mainFile = p.MainModule?.FileName;
+                        if (!string.IsNullOrWhiteSpace(mainFile)
+                            && !string.Equals(Path.GetFileName(mainFile), TargetExeName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+                    }
+                    catch
+                    {
+                        // Elevated or already-exiting process may disallow MainModule query; proceed safely
+                    }
+
+                    if (p.CloseMainWindow() && p.WaitForExit(2000))
                     {
                         continue;
                     }
@@ -1192,6 +1606,85 @@ namespace VoltDock.Services
                     p.Dispose();
                 }
             }
+        }
+
+        private static bool HasOtherRunningVoltDockProcess(int selfPid)
+        {
+            try
+            {
+                Process[] procs = Process.GetProcessesByName("VoltDock");
+                bool anyOther = false;
+                foreach (Process p in procs)
+                {
+                    try
+                    {
+                        if (p.Id != selfPid && !p.HasExited)
+                        {
+                            anyOther = true;
+                        }
+                    }
+                    catch { }
+                    finally
+                    {
+                        p.Dispose();
+                    }
+                }
+                return anyOther;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void MoveFileWithRetry(string sourcePath, string destPath)
+        {
+            Exception? lastError = null;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                try
+                {
+                    File.Move(sourcePath, destPath, overwrite: true);
+                    return;
+                }
+                catch (IOException ex)
+                {
+                    lastError = ex;
+                    Thread.Sleep(200);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    lastError = ex;
+                    Thread.Sleep(200);
+                }
+            }
+
+            throw lastError ?? new IOException($"Unable to move {sourcePath} to {destPath}");
+        }
+
+        private static void MoveDirectoryWithRetry(string sourceDir, string destDir)
+        {
+            Exception? lastError = null;
+            for (int attempt = 0; attempt < 8; attempt++)
+            {
+                try
+                {
+                    Directory.Move(sourceDir, destDir);
+                    return;
+                }
+                catch (IOException ex)
+                {
+                    lastError = ex;
+                    Thread.Sleep(200);
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    lastError = ex;
+                    Thread.Sleep(200);
+                }
+            }
+
+            throw lastError ?? new IOException($"Unable to move directory {sourceDir} to {destDir}");
         }
 
         private static void CopyBinaryWithRetry(string sourcePath, string destPath)

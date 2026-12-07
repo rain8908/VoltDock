@@ -50,6 +50,7 @@ namespace VoltDock
         private readonly HashSet<string> _notifiedLowDevices = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _wasChargingNotFull = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> _notifiedFullDevices = new(StringComparer.OrdinalIgnoreCase);
+        private readonly InstanceSignalListener? _instanceListener;
         private Action? _lastBalloonAction;
 
         private bool _refreshing;
@@ -57,6 +58,10 @@ namespace VoltDock
         private bool _closing;
         private bool _inspectingTaskbar;
         private bool _forceDockRescan;
+        private bool _wasFullscreen;
+        private bool _saveErrorNotified;
+        private int _scanGeneration;
+        private string? _lastScanError;
 
         private bool _pointerInStrip;
         private bool _pointerInFlyout;
@@ -277,6 +282,25 @@ namespace VoltDock
 
             SystemEvents.PowerModeChanged += OnPowerModeChanged;
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
+
+            if (!demoMode)
+            {
+                _instanceListener = new InstanceSignalListener(
+                    onActivate: () => _wpfApp.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!_closing)
+                        {
+                            OpenPanel(controlCenter: true);
+                        }
+                    })),
+                    onGracefulExit: () => _wpfApp.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        if (!_closing)
+                        {
+                            ExitApplication();
+                        }
+                    })));
+            }
         }
 
         public void Start()
@@ -300,8 +324,13 @@ namespace VoltDock
 
         private bool ShouldRunSilentUpdateCheck()
         {
+            DateTime now = DateTime.UtcNow;
+            if (_prefs.UpdateBackoffUntilUtc.HasValue && now < _prefs.UpdateBackoffUntilUtc.Value)
+            {
+                return false;
+            }
             return !_prefs.LastUpdateCheckUtc.HasValue
-                || (DateTime.UtcNow - _prefs.LastUpdateCheckUtc.Value).TotalHours >= 24.0;
+                || (now - _prefs.LastUpdateCheckUtc.Value).TotalHours >= 24.0;
         }
 
         private async Task CheckForUpdatesAsync(bool silent)
@@ -310,7 +339,8 @@ namespace VoltDock
             _checkingUpdates = true;
             _controlCenter.SetUpdateState(checking: true, result: null);
 
-            UpdateCheckResult result = await UpdateChecker.CheckLatestAsync().ConfigureAwait(false);
+            string? cachedEtag = silent ? _prefs.LastUpdateEtag : null;
+            UpdateCheckResult result = await UpdateChecker.CheckLatestAsync(cachedEtag).ConfigureAwait(false);
             await _wpfApp.Dispatcher.InvokeAsync(() =>
             {
                 _checkingUpdates = false;
@@ -318,7 +348,11 @@ namespace VoltDock
 
                 if (result.Status != UpdateCheckStatus.Failed)
                 {
-                    _prefs.MarkUpdateCheckedUtc(DateTime.UtcNow);
+                    _prefs.MarkUpdateCheckedUtc(DateTime.UtcNow, etag: result.ETag, backoffUntilUtc: null);
+                }
+                else if (result.IsRateLimited)
+                {
+                    _prefs.SetUpdateBackoffUntilUtc(DateTime.UtcNow.AddHours(6));
                 }
                 _controlCenter.SetUpdateState(checking: false, result: result);
 
@@ -627,7 +661,20 @@ namespace VoltDock
                 Math.Max(1, (int)Math.Round(_strip.Height * dpiScale)));
         }
 
-        private async void InspectTaskbarSlotAsync(TaskbarBandSnapshot band, DrawingSize stripPx, int marginPx, int offsetPx)
+        private static void FireAndForget(Task task, string operationName)
+        {
+            task.ContinueWith(
+                t =>
+                {
+                    if (t.Exception != null)
+                    {
+                        DiagnosticsLog.Add($"[{operationName}] {t.Exception.GetBaseException().GetType().Name}: {t.Exception.GetBaseException().Message}");
+                    }
+                },
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously);
+        }
+
+        private async Task InspectTaskbarSlotAsync(TaskbarBandSnapshot band, DrawingSize stripPx, int marginPx, int offsetPx)
         {
             _inspectingTaskbar = true;
             _forceDockRescan = false;
@@ -637,39 +684,47 @@ namespace VoltDock
             {
                 inspected = await Task.Run(() => TaskbarDockLocator.InspectFreeSlot(band, stripPx, marginPx, offsetPx)).ConfigureAwait(false);
             }
-            catch
+            catch (Exception ex)
             {
+                DiagnosticsLog.Add($"[InspectTaskbarSlotAsync] {ex.GetType().Name}: {ex.Message}");
                 inspected = null;
             }
 
-            await _wpfApp.Dispatcher.InvokeAsync(() =>
+            try
             {
-                try
+                await _wpfApp.Dispatcher.InvokeAsync(() =>
                 {
-                    if (!_closing && inspected != null && _summary.Length > 0)
+                    try
                     {
-                        double currentScale = WindowNative.GetDpiScale(band.TaskbarHandle != IntPtr.Zero ? band.TaskbarHandle : _strip.Handle);
-                        if (GetStripPhysicalSize(currentScale) == stripPx && inspected.AppliedOffsetPx == _prefs.HorizontalOffsetPx)
+                        if (!_closing && inspected != null && _summary.Length > 0)
                         {
-                            _lastDockSnapshot = inspected;
-                            _lastScannedStripSize = stripPx;
+                            double currentScale = WindowNative.GetDpiScale(band.TaskbarHandle != IntPtr.Zero ? band.TaskbarHandle : _strip.Handle);
+                            if (GetStripPhysicalSize(currentScale) == stripPx && inspected.AppliedOffsetPx == _prefs.HorizontalOffsetPx)
+                            {
+                                _lastDockSnapshot = inspected;
+                                _lastScannedStripSize = stripPx;
+                            }
+                        }
+                        else if (inspected == null)
+                        {
+                            _lastDockSnapshot = null;
                         }
                     }
-                    else if (inspected == null)
+                    finally
                     {
-                        _lastDockSnapshot = null;
+                        _inspectingTaskbar = false;
                     }
-                }
-                finally
-                {
-                    _inspectingTaskbar = false;
-                }
 
-                if (!_closing)
-                {
-                    UpdateLayoutAndDock();
-                }
-            });
+                    if (!_closing)
+                    {
+                        UpdateLayoutAndDock();
+                    }
+                });
+            }
+            catch
+            {
+                _inspectingTaskbar = false;
+            }
         }
 
         private void UpdateLayoutAndDock()
@@ -687,6 +742,8 @@ namespace VoltDock
             double dpiScale = WindowNative.GetDpiScale(taskbarHwnd != IntPtr.Zero ? taskbarHwnd : _strip.Handle);
 
             bool fullscreen = IsScreenFullscreen(targetScreen.Bounds);
+            bool exitedFullscreen = _wasFullscreen && !fullscreen;
+            _wasFullscreen = fullscreen;
             bool hasDevices = _summary.Length > 0;
             bool menuOpen = _trayMenu.IsVisible;
             if (!menuOpen && _strip.SyncWidth(_summary.Length))
@@ -718,7 +775,7 @@ namespace VoltDock
 
                     if (!_inspectingTaskbar && needScan && (_forceDockRescan || sizeChanged || offsetChanged || sinceScanSec > 0.30))
                     {
-                        InspectTaskbarSlotAsync(band, stripPx, marginPx, offsetPx);
+                        FireAndForget(InspectTaskbarSlotAsync(band, stripPx, marginPx, offsetPx), "InspectTaskbarSlot");
                     }
 
                     if (_lastDockSnapshot?.DockPosition != null
@@ -800,6 +857,11 @@ namespace VoltDock
                 ? Localizer.T("dock.tray_only")
                 : dockedInline ? Localizer.T("dock.inline") : Localizer.T("dock.floating");
             _controlCenter.SetDockStatus(dockStatus);
+
+            if (exitedFullscreen && !_closing)
+            {
+                CheckBatteryAlerts();
+            }
         }
 
         private void AnchorPopup(Window popup, double shadowGutter, DrawingRect workAreaPx)
@@ -935,7 +997,7 @@ namespace VoltDock
         private void UpdateRefreshLabels()
         {
             _quickFlyout.UpdateState(_refreshing, _lastRefresh, _prefs.RefreshIntervalSeconds);
-            _controlCenter.SetRefreshState(_refreshing, _lastRefresh);
+            _controlCenter.SetRefreshState(_refreshing, _lastRefresh, _lastScanError);
         }
 
         private void SendTestAlert()
@@ -1012,6 +1074,58 @@ namespace VoltDock
             }
         }
 
+        internal static (List<string> LowAlerts, List<string> FullAlerts) EvaluateBatteryAlerts(
+            IReadOnlyList<BatteryReading> readings,
+            int lowThreshold,
+            bool lowEnabled,
+            bool fullEnabled,
+            bool suppressed,
+            HashSet<string> notifiedLow,
+            HashSet<string> wasChargingNotFull,
+            HashSet<string> notifiedFull)
+        {
+            var lowAlerts = new List<string>();
+            var fullAlerts = new List<string>();
+
+            foreach (BatteryReading r in readings)
+            {
+                if (!r.Percent.HasValue || r.IsOfflineCached) continue;
+
+                // Low battery state machine: always track recovery, but NEVER consume the alert while fullscreen-suppressed
+                if (r.IsCharging || r.Percent.Value > lowThreshold + 5)
+                {
+                    notifiedLow.Remove(r.Id);
+                }
+                else if (!suppressed && lowEnabled && r.Percent.Value <= lowThreshold && notifiedLow.Add(r.Id))
+                {
+                    lowAlerts.Add($"{r.Name} ({r.Percent.Value}%)");
+                }
+
+                // Full charge (100%) state machine: always track charging < 100%, only consume & notify when not suppressed
+                if (r.IsCharging && r.Percent.Value < 100)
+                {
+                    wasChargingNotFull.Add(r.Id);
+                    notifiedFull.Remove(r.Id);
+                }
+                else if (r.Percent.Value < 98 && !r.IsCharging)
+                {
+                    wasChargingNotFull.Remove(r.Id);
+                    notifiedFull.Remove(r.Id);
+                }
+                else if (!suppressed
+                    && fullEnabled
+                    && r.Percent.Value == 100
+                    && wasChargingNotFull.Contains(r.Id)
+                    && notifiedFull.Add(r.Id))
+                {
+                    wasChargingNotFull.Remove(r.Id);
+                    fullAlerts.Add(r.Name);
+                }
+            }
+
+            return (lowAlerts, fullAlerts);
+        }
+
         private void CheckBatteryAlerts()
         {
             if (_demoMode)
@@ -1020,43 +1134,15 @@ namespace VoltDock
             }
 
             bool suppressed = IsFullscreenSuppressed();
-            var lowAlerts = new List<string>();
-            var fullAlerts = new List<string>();
-
-            foreach (BatteryReading r in _visibleReadings)
-            {
-                if (!r.Percent.HasValue || r.IsOfflineCached) continue;
-
-                // Low battery state machine
-                if (r.IsCharging || r.Percent.Value > _prefs.LowBatteryThreshold + 5)
-                {
-                    _notifiedLowDevices.Remove(r.Id);
-                }
-                else if (_prefs.LowBatteryNotifications && r.Percent.Value <= _prefs.LowBatteryThreshold && _notifiedLowDevices.Add(r.Id))
-                {
-                    lowAlerts.Add($"{r.Name} ({r.Percent.Value}%)");
-                }
-
-                // Full charge (100%) state machine: only fire after observing an active charging state below 100%
-                if (r.IsCharging && r.Percent.Value < 100)
-                {
-                    _wasChargingNotFull.Add(r.Id);
-                    _notifiedFullDevices.Remove(r.Id);
-                }
-                else if (r.Percent.Value < 98 && !r.IsCharging)
-                {
-                    _wasChargingNotFull.Remove(r.Id);
-                    _notifiedFullDevices.Remove(r.Id);
-                }
-                else if (_prefs.FullBatteryNotifications
-                    && r.Percent.Value == 100
-                    && _wasChargingNotFull.Contains(r.Id)
-                    && _notifiedFullDevices.Add(r.Id))
-                {
-                    _wasChargingNotFull.Remove(r.Id);
-                    fullAlerts.Add(r.Name);
-                }
-            }
+            var (lowAlerts, fullAlerts) = EvaluateBatteryAlerts(
+                _visibleReadings,
+                _prefs.LowBatteryThreshold,
+                _prefs.LowBatteryNotifications,
+                _prefs.FullBatteryNotifications,
+                suppressed,
+                _notifiedLowDevices,
+                _wasChargingNotFull,
+                _notifiedFullDevices);
 
             if (suppressed)
             {
@@ -1087,22 +1173,29 @@ namespace VoltDock
             }
         }
 
-        private async void TriggerRefresh()
+        private void TriggerRefresh()
+        {
+            FireAndForget(TriggerRefreshAsync(), "TriggerRefresh");
+        }
+
+        private async Task TriggerRefreshAsync()
         {
             if (!_wpfApp.Dispatcher.CheckAccess())
             {
-                _ = _wpfApp.Dispatcher.BeginInvoke(new Action(TriggerRefresh));
+                await _wpfApp.Dispatcher.InvokeAsync(TriggerRefresh);
                 return;
             }
 
             if (_refreshing || _closing) return;
 
             _refreshing = true;
+            int myGen = ++_scanGeneration;
             _trayMenu.SetRefreshing(true);
             UpdateRefreshLabels();
 
             bool includeSys = _prefs.ShowSystemBattery;
-            BatteryReading[] scanned;
+            BatteryReading[]? scanned = null;
+            string? scanError = null;
             try
             {
                 if (_demoMode)
@@ -1112,33 +1205,83 @@ namespace VoltDock
                 }
                 else
                 {
-                    scanned = await Task.Run(() => ProtocolRegistry.PollAll(includeSys)).ConfigureAwait(false);
+                    Task<BatteryReading[]> scanTask = Task.Run(() => ProtocolRegistry.PollAll(includeSys));
+                    Task completed = await Task.WhenAny(scanTask, Task.Delay(15000)).ConfigureAwait(false);
+                    if (completed == scanTask)
+                    {
+                        scanned = await scanTask.ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        scanError = Localizer.T("dev.scan_timeout");
+                        DiagnosticsLog.Add("[TriggerRefresh] Hardware scan timed out after 15s.");
+                        FireAndForget(scanTask, "TriggerRefresh.TimedOutTail");
+                    }
                 }
+            }
+            catch (Exception ex)
+            {
+                scanError = ex.Message;
+                DiagnosticsLog.Add($"[TriggerRefresh] {ex.GetType().Name}: {ex.Message}");
+            }
+
+            try
+            {
+                await _wpfApp.Dispatcher.InvokeAsync(() =>
+                {
+                    try
+                    {
+                        if (_closing || myGen != _scanGeneration) return;
+
+                        _lastScanError = scanError;
+                        if (scanned != null)
+                        {
+                            _liveReadings = scanned;
+                            _lastRefresh = DateTime.Now;
+                            if (!_demoMode)
+                            {
+                                _prefs.UpdateOfflineCache(_liveReadings);
+                                _history.RecordLiveReadings(_liveReadings);
+                            }
+                        }
+
+                        if (!_saveErrorNotified && !string.IsNullOrWhiteSpace(_prefs.LastSaveError))
+                        {
+                            _saveErrorNotified = true;
+                            ShowToast(
+                                AlertToastKind.LowBattery,
+                                Localizer.T("app.title"),
+                                Localizer.Tf("alert.save_failed_fmt", _prefs.LastSaveError),
+                                Localizer.T("alert.dismiss"),
+                                null,
+                                playSound: false,
+                                durationSeconds: 6.0);
+                        }
+                    }
+                    finally
+                    {
+                        if (myGen == _scanGeneration)
+                        {
+                            _refreshing = false;
+                            _trayMenu.SetRefreshing(false);
+                        }
+                    }
+
+                    if (!_closing && myGen == _scanGeneration)
+                    {
+                        RebuildFromLiveReadings(fromBackgroundPoll: true);
+                        UpdateRefreshLabels();
+                        CheckBatteryAlerts();
+                    }
+                });
             }
             catch
             {
-                scanned = Array.Empty<BatteryReading>();
-            }
-
-            await _wpfApp.Dispatcher.InvokeAsync(() =>
-            {
-                if (_closing) return;
-
-                _liveReadings = scanned;
-                _lastRefresh = DateTime.Now;
-                _refreshing = false;
-                _trayMenu.SetRefreshing(false);
-
-                if (!_demoMode)
+                if (myGen == _scanGeneration)
                 {
-                    _prefs.UpdateOfflineCache(_liveReadings);
-                    _history.RecordLiveReadings(_liveReadings);
+                    _refreshing = false;
                 }
-
-                RebuildFromLiveReadings(fromBackgroundPoll: true);
-                UpdateRefreshLabels();
-                CheckBatteryAlerts();
-            });
+            }
         }
 
         private void ExitApplication()
@@ -1162,6 +1305,7 @@ namespace VoltDock
             _hoverOpenTimer.Stop();
             _hoverCloseTimer.Stop();
             _startupUpdateTimer.Stop();
+            _instanceListener?.Dispose();
 
             _tray.Visible = false;
             _tray.Dispose();

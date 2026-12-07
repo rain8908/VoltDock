@@ -643,13 +643,66 @@ namespace VoltDock.Services
 
         private static void RunInstallerEngineChecks(string tempDir, Action<string, bool> check)
         {
-            check("Installer mode detection (setup/uninstall/normal)",
+            check("Installer mode detection (setup/uninstall/normal/renamed/portable)",
                 InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-setup.exe") == SetupLaunchMode.Install
-                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Users\me\AppData\Local\Programs\VoltDock\VoltDock.exe") == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Users\me\AppData\Local\Programs\VoltDock\VoltDock.exe", _ => true) == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock (1).exe", _ => true) == SetupLaunchMode.Install
+                && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock (1).exe", _ => false) == SetupLaunchMode.NormalApp
+                && InstallerEngine.DetectLaunchMode(new[] { "--portable" }, @"C:\Downloads\VoltDock-v2.3.2-win-x64-setup.exe", _ => true) == SetupLaunchMode.NormalApp
                 && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-portable.exe") == SetupLaunchMode.NormalApp
                 && InstallerEngine.DetectLaunchMode(Array.Empty<string>(), @"C:\Downloads\VoltDock-v2.3.2-win-x64-standalone.exe") == SetupLaunchMode.NormalApp
                 && InstallerEngine.DetectLaunchMode(new[] { "--setup" }, @"C:\Tools\VoltDock.exe") == SetupLaunchMode.Install
                 && InstallerEngine.DetectLaunchMode(new[] { "--uninstall" }, @"C:\Tools\VoltDock.exe") == SetupLaunchMode.Uninstall);
+
+            // P2-10: Install directory validation & P2-14 batch path escaping & P2-1 HidpValueCaps ABI check
+            string tempExistingFile = Path.Combine(tempDir, "not_a_dir.txt");
+            File.WriteAllText(tempExistingFile, "x");
+            check("Install directory validation, batch path escaping & HidpValueCaps ABI",
+                InstallerEngine.ValidateInstallDir(@"D:\VoltDock", out _)
+                && !InstallerEngine.ValidateInstallDir("", out _)
+                && !InstallerEngine.ValidateInstallDir(@"relative\VoltDock", out _)
+                && !InstallerEngine.ValidateInstallDir(@"C:\", out _)
+                && !InstallerEngine.ValidateInstallDir(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "VoltDock"), out _)
+                && !InstallerEngine.ValidateInstallDir(@"D:\Bad*Name", out _)
+                && !InstallerEngine.ValidateInstallDir(tempExistingFile, out _)
+                && InstallerEngine.EscapeBatchQuotedPath(@"D:\A&B\%TEMP%\""VoltDock""") == @"D:\A&B\%%TEMP%%\VoltDock"
+                && HidNative.HidpValueCapsSize == 72);
+
+            // P1-8: CLI string & boolean argument parsing
+            bool parsedSpaceFalse = Program.TryParseBoolArg(new[] { "--desktop", "false" }, "--desktop", true, out bool v1, out _) && !v1;
+            bool parsedEqZero = Program.TryParseBoolArg(new[] { "--desktop=0" }, "--desktop", true, out bool v2, out _) && !v2;
+            bool parsedEqOn = Program.TryParseBoolArg(new[] { "--desktop=on" }, "--desktop", false, out bool v3, out _) && v3;
+            bool rejectedGarbage = !Program.TryParseBoolArg(new[] { "--desktop=maybe" }, "--desktop", true, out _, out string? badVal) && badVal == "maybe";
+            check("CLI argument parser supports = and space forms and rejects invalid booleans",
+                Program.ParseStringArg(new[] { "--dir", @"D:\My App" }, "--dir") == @"D:\My App"
+                && Program.ParseStringArg(new[] { "--dir=D:\\My App" }, "--dir") == @"D:\My App"
+                && parsedSpaceFalse && parsedEqZero && parsedEqOn && rejectedGarbage);
+
+            // P0-5: Fullscreen DND must NOT consume low-battery or full-charge alerts
+            var lowDev = new BatteryReading("dev:mouse1", "Test Mouse", "Test", "Mock", DeviceKind.Mouse, 12, false, false, "12%", "2.4G");
+            var recoveredDev = new BatteryReading("dev:mouse1", "Test Mouse", "Test", "Mock", DeviceKind.Mouse, 40, false, false, "40%", "2.4G");
+            var chargingDev = new BatteryReading("dev:mouse1", "Test Mouse", "Test", "Mock", DeviceKind.Mouse, 85, true, false, "85%", "2.4G");
+            var fullDev = new BatteryReading("dev:mouse1", "Test Mouse", "Test", "Mock", DeviceKind.Mouse, 100, true, false, "100%", "2.4G");
+            var nLow = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var nCharging = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var nFull = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            var r1 = VoltDockApplication.EvaluateBatteryAlerts(new[] { lowDev }, 20, true, true, suppressed: true, nLow, nCharging, nFull);
+            var r2 = VoltDockApplication.EvaluateBatteryAlerts(new[] { lowDev }, 20, true, true, suppressed: false, nLow, nCharging, nFull);
+            var r3 = VoltDockApplication.EvaluateBatteryAlerts(new[] { lowDev }, 20, true, true, suppressed: false, nLow, nCharging, nFull);
+            _ = VoltDockApplication.EvaluateBatteryAlerts(new[] { recoveredDev }, 20, true, true, suppressed: false, nLow, nCharging, nFull);
+            var r4 = VoltDockApplication.EvaluateBatteryAlerts(new[] { lowDev }, 20, true, true, suppressed: false, nLow, nCharging, nFull);
+            _ = VoltDockApplication.EvaluateBatteryAlerts(new[] { chargingDev }, 20, true, true, suppressed: true, nLow, nCharging, nFull);
+            var r5 = VoltDockApplication.EvaluateBatteryAlerts(new[] { fullDev }, 20, true, true, suppressed: true, nLow, nCharging, nFull);
+            var r6 = VoltDockApplication.EvaluateBatteryAlerts(new[] { fullDev }, 20, true, true, suppressed: false, nLow, nCharging, nFull);
+
+            check("Fullscreen DND defers low-battery & full-charge alerts until exit",
+                r1.LowAlerts.Count == 0
+                && r2.LowAlerts.Count == 1
+                && r3.LowAlerts.Count == 0
+                && r4.LowAlerts.Count == 1
+                && r5.FullAlerts.Count == 0
+                && r6.FullAlerts.Count == 1);
 
             check("Legacy install path normalization (appdir & quoted exe)",
                 InstallerEngine.NormalizeLegacyInstallDir(@"d:\VoltDock\") == @"d:\VoltDock"
@@ -732,14 +785,21 @@ namespace VoltDock.Services
                 && resolvedTwoDirs.Version == "2.3.2");
 
             string sandbox = Path.Combine(tempDir, "installer_sandbox");
-            string srcExe = Path.Combine(sandbox, "src", "VoltDock-Setup.exe");
+            string srcDir = Path.Combine(sandbox, "src");
+            string srcExe = Path.Combine(srcDir, "VoltDock-Setup.exe");
             string targetDir = Path.Combine(sandbox, "installed", "VoltDock");
             string desktopDir = Path.Combine(sandbox, "desktop");
             string startDir = Path.Combine(sandbox, "startmenu");
             string dataDir = Path.Combine(sandbox, "appdata");
-            Directory.CreateDirectory(Path.GetDirectoryName(srcExe)!);
+            Directory.CreateDirectory(srcDir);
             Directory.CreateDirectory(dataDir);
-            File.WriteAllBytes(srcExe, new byte[] { 0x4D, 0x5A, 0x90, 0x00 });
+            byte[] originalPayload = new byte[] { 0x4D, 0x5A, 0x90, 0x00, 0x11, 0x22 };
+            File.WriteAllBytes(srcExe, originalPayload);
+            // P1-2 test: place dev manifest + unrelated bystander files in srcDir
+            File.WriteAllText(Path.Combine(srcDir, "VoltDock.deps.json"), "{}");
+            File.WriteAllBytes(Path.Combine(srcDir, "VoltDock.dll"), new byte[] { 0x4D, 0x5A });
+            File.WriteAllText(Path.Combine(srcDir, "photo.jpg"), "bystander");
+            File.WriteAllText(Path.Combine(srcDir, "other.exe"), "bystander");
             File.WriteAllText(Path.Combine(dataDir, "settings.json"), "{}");
 
             var opts = new InstallOptions
@@ -762,11 +822,36 @@ namespace VoltDock.Services
             string deployedExe = Path.Combine(targetDir, InstallerEngine.TargetExeName);
             string desktopLnk = Path.Combine(desktopDir, "VoltDock.lnk");
             string startLnk = Path.Combine(startDir, "VoltDock.lnk");
-            check("InstallerEngine sandboxed install + COM shortcuts",
+            check("InstallerEngine sandboxed install + COM shortcuts + payload whitelist",
                 instRes.Success
                 && File.Exists(deployedExe)
+                && File.Exists(Path.Combine(targetDir, "VoltDock.dll"))
+                && !File.Exists(Path.Combine(targetDir, "photo.jpg"))
+                && !File.Exists(Path.Combine(targetDir, "other.exe"))
                 && File.Exists(desktopLnk) && new FileInfo(desktopLnk).Length > 0
                 && File.Exists(startLnk) && new FileInfo(startLnk).Length > 0);
+
+            // P0-1 transactional rollback test: empty/corrupt source fails staging without deleting existing VoltDock.exe
+            string badSrcExe = Path.Combine(sandbox, "bad_empty.exe");
+            File.WriteAllBytes(badSrcExe, Array.Empty<byte>());
+            InstallerResult failedUpgrade = InstallerEngine.InstallCore(
+                opts,
+                sourceExeOverride: badSrcExe,
+                desktopDirOverride: desktopDir,
+                startMenuDirOverride: startDir,
+                writeRegistry: false,
+                stopOtherProcesses: false,
+                onProgress: null);
+            check("InstallerEngine preserves existing install when upgrade fails",
+                !failedUpgrade.Success
+                && File.Exists(deployedExe)
+                && File.ReadAllBytes(deployedExe).SequenceEqual(originalPayload)
+                && !File.Exists(deployedExe + ".new")
+                && !File.Exists(deployedExe + ".bak"));
+
+            // Clean up whitelisted dev files before uninstall check (which removes targetExe + app\ + empty targetDir)
+            File.Delete(Path.Combine(targetDir, "VoltDock.dll"));
+            File.Delete(Path.Combine(targetDir, "VoltDock.deps.json"));
 
             InstallerResult uninstRes = InstallerEngine.UninstallCore(
                 targetDir,
@@ -778,13 +863,47 @@ namespace VoltDock.Services
                 stopOtherProcesses: false,
                 onProgress: null);
 
-            check("InstallerEngine sandboxed uninstall leaves zero residue",
+            // P1-7 missing dir uninstall reports warning
+            InstallerResult missingUninstRes = InstallerEngine.UninstallCore(
+                Path.Combine(sandbox, "never_existed_dir"),
+                purgeUserData: false,
+                desktopDirOverride: desktopDir,
+                startMenuDirOverride: startDir,
+                dataDirOverride: dataDir,
+                touchRegistry: false,
+                stopOtherProcesses: false,
+                onProgress: null);
+
+            check("InstallerEngine sandboxed uninstall leaves zero residue & warns on missing dir",
                 uninstRes.Success
                 && !File.Exists(deployedExe)
                 && !Directory.Exists(targetDir)
                 && !File.Exists(desktopLnk)
                 && !File.Exists(startLnk)
-                && !Directory.Exists(dataDir));
+                && !Directory.Exists(dataDir)
+                && missingUninstRes.Success
+                && !string.IsNullOrWhiteSpace(missingUninstRes.WarningMessage));
+
+            // P1-3 + P1-4: Corrupt bundle signature / bogus offset rejected cleanly
+            string fakeBundle = Path.Combine(sandbox, "fake_bundle.exe");
+            byte[] fakeSig =
+            {
+                0x8b, 0x12, 0x02, 0xb9, 0x6a, 0x61, 0x20, 0x38,
+                0x72, 0x7b, 0x93, 0x02, 0x14, 0xd7, 0xa0, 0x32,
+                0x13, 0xf5, 0xb9, 0xe6, 0xef, 0xae, 0x33, 0x18,
+                0xee, 0x3b, 0x2d, 0xce, 0x24, 0xb3, 0x6a, 0xae
+            };
+            using (var msFake = new MemoryStream())
+            {
+                msFake.Write(BitConverter.GetBytes(99999999L)); // bogus out-of-range offset
+                msFake.Write(fakeSig);
+                File.WriteAllBytes(fakeBundle, msFake.ToArray());
+            }
+            using (FileStream fakeFs = File.OpenRead(fakeBundle))
+            {
+                check("Bundle locator rejects bogus signature collisions",
+                    SingleFileBundleExtractor.LocateBundleHeaderOffset(fakeFs) == -1L);
+            }
 
             if (SingleFileBundleExtractor.HasEmbeddedAppDirOverlay())
             {

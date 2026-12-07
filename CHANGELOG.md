@@ -2,6 +2,42 @@
 
 All notable changes to **VoltDock** are documented in this file.
 
+## [v2.3.4] — 2026-12-07
+
+### Added
+- **Zero-Dependency Per-Session Instance IPC (`Native/InstanceSignal.cs`, `Program.cs`, `VoltDockApplication.cs`, `Services/InstallerEngine.cs`)**:
+  - Launching VoltDock while it is already running now directly brings up the existing **Control Center** instead of only showing an "already running" dialog.
+  - Installing or uninstalling first signals any running VoltDock instance to shut down gracefully (flushing preferences and disposing the tray icon cleanly with zero ghost icon) before falling back to `CloseMainWindow` / process termination.
+- **Live Install Path Validation & Upfront Elevation Notice (`UI/SetupWindow.cs`, `Services/InstallerEngine.cs`)**:
+  - Real-time validation in *Customize Options* immediately catches empty, relative, drive-root, Windows-system, invalid-character, and file-collision paths without interrupting typing.
+  - Upfront notice on the welcome screen when a per-machine legacy install requires UAC elevation, cleanly aborting before modifying files if UAC is declined.
+- **ETag Conditional Update Checks & Rate-Limit Backoff (`Services/UpdateChecker.cs`, `Services/AppPreferences.cs`)**:
+  - Silent update checks send `If-None-Match` (`ETag`) headers (`304 Not Modified` consumes zero GitHub anonymous API quota) and apply a 6-hour backoff on HTTP 403/429 rate limits.
+- **Unified CLI Argument Parser & `--help` (`Program.cs`)**:
+  - Supports both `--key=value` and `--key value` across all CLI options, strictly validates boolean flags (`true/1/yes/on`, `false/0/no/off`), adds `--portable` / `--no-install`, and supports `--help`.
+
+### Fixed
+- **Transactional Stage-Then-Swap Installer with Automatic Rollback (`Services/InstallerEngine.cs`)**:
+  - Both AppDir (`app.new` → `app.old` → `app`) and Single-File (`.new` → `.bak`) installs now stage and validate before replacing existing binaries, automatically rolling back on disk-full, permission, or extraction failures with actionable error guidance.
+  - Added an explicit runtime file whitelist when mirroring adjacent development files so unrelated bystander files in the source folder are never copied.
+  - Renamed setup executables (e.g., browser-renamed `VoltDock (1).exe`) still enter Setup mode automatically via embedded overlay detection while installed Single-File `VoltDock.exe` always boots the app cleanly.
+- **Safe Uninstall Ordering & Shell-Escaped Self-Delete (`Services/InstallerEngine.cs`, `Program.cs`)**:
+  - Removes files before deleting the *Apps & Features* registration (deferring registry deletion for self-locked uninstalls until cleanup launch succeeds) and replaces inline `cmd /c` string concatenation with a UTF-8 temporary `.cmd` script + `MoveFileExW` delete-on-reboot fallback.
+  - Reports a clear completion notice when uninstalling an already-deleted directory.
+- **Bundle Integrity & Signature Validation (`Services/SingleFileBundleExtractor.cs`)**:
+  - Validates candidate bundle header offsets against header structure/bounds to reject signature collisions, bounds-checks all manifest entry offsets/sizes against executable length, and verifies extracted byte counts match `entry.Size`.
+- **Fullscreen DND Alert Preservation (`VoltDockApplication.cs`)**:
+  - Low-battery and full-charge alerts are no longer permanently consumed while fullscreen Do Not Disturb is active; exiting fullscreen now triggers pending alerts within ~650 ms.
+- **Hardware Scan Error Visibility, 15s Timeout Guard & Async Safety (`VoltDockApplication.cs`, `UI/ControlCenterWindow.cs`)**:
+  - Refactored `TriggerRefresh` and `InspectTaskbarSlotAsync` from `async void` to guarded `async Task`, added a 15-second total scan timeout, guaranteed `_refreshing` reset in `finally`, and surfaced scan failures in Control Center instead of silently showing "No devices".
+- **User-Writable Crash & Diagnostics Logs (`Program.cs`, `Services/DiagnosticsLog.cs`)**:
+  - Moved default crash logs and diagnostics reports from `BaseDirectory` to `%LocalAppData%\VoltDock\logs\` (with `%TEMP%` crash fallback) and added a user-visible crash dialog showing the log path.
+- **Startup Entry & Persistence Hygiene (`Services/AppPreferences.cs`, `Services/BatteryHistoryStore.cs`, `Native/HidNative.cs`)**:
+  - `LoadLaunchAtLoginState` only auto-repairs the Windows `Run` entry when the previously registered executable no longer exists on disk, preventing temporary portable copies from hijacking an installed startup path.
+  - Logged persistence failures, surfaced a one-time non-blocking warning toast if settings fail to save, and added a `HidpValueCaps` 72-byte ABI size check plus 10 new regression tests in `SelfTestRunner`.
+
+---
+
 ## [v2.3.3] — 2026-12-06
 
 ### Fixed
